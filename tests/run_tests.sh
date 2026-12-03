@@ -698,6 +698,7 @@ suite_nitros9() {
     printf -- '-x\r' >"$script"
     for f in "$ROOT"/tests/run/*.plm; do
         grep -q '^/\* PLMCARGS:' "$f" && continue
+        grep -q '^/\* NOT-OS9:' "$f" && continue
         name=$(basename "$f" .plm)
         # module and file both named t<name>: a module named after an
         # existing command (ECHO) would run that command instead
@@ -733,6 +734,7 @@ suite_nitros9() {
     fi
     for f in "$ROOT"/tests/run/*.plm; do
         grep -q '^/\* PLMCARGS:' "$f" && continue
+        grep -q '^/\* NOT-OS9:' "$f" && continue
         name=$(basename "$f" .plm)
         base=$OUT/nitros9-$name
         rm -f "$base.out"

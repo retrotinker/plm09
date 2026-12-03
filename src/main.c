@@ -163,10 +163,9 @@ int main(int argc, char **argv)
     FILE *f = stdout;
     if (out_path && !(f = fopen(out_path, "w")))
         fatal("%s: %s", out_path, strerror(errno));
+    output_path = out_path;
     codegen(f, prog, &opt);
     if (ferror(f) || (f != stdout && fclose(f) != 0)) {
-        if (out_path)
-            remove(out_path);
         fatal("error writing %s", out_path ? out_path : "output");
     }
     return 0;

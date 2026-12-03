@@ -1,0 +1,2 @@
+/* INITIAL AT values must land in the program's variables */
+T: DO; DECLARE X BYTE; DECLARE Y (3) BYTE AT (.X) INITIAL (1, 2, 3); END T;

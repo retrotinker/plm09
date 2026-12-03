@@ -53,6 +53,8 @@ char *xstrndup(const char *s, size_t n)
     return p;
 }
 
+const char *output_path;
+
 static void report(Loc loc, const char *kind, const char *fmt, va_list ap)
 {
     fprintf(stderr, "%s:%d:%d: %s: ", loc_file(loc), loc.line, loc.col, kind);
@@ -66,6 +68,8 @@ void error_at(Loc loc, const char *fmt, ...)
     va_start(ap, fmt);
     report(loc, "error", fmt, ap);
     va_end(ap);
+    if (output_path)
+        remove(output_path);
     exit(1);
 }
 
@@ -86,6 +90,8 @@ void fatal(const char *fmt, ...)
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
     va_end(ap);
+    if (output_path)
+        remove(output_path);
     exit(1);
 }
 

@@ -156,7 +156,7 @@ in 16 bits. `--org` and `--vectors` can't be combined with `--os9`, and
 | Status | Meaning |
 |---|---|
 | 0 | Success. Any warnings are still printed. |
-| 1 | Compilation error, or a file couldn't be read or written. If `-o` was given and writing failed, the partial output file is removed. |
+| 1 | Compilation error, or a file couldn't be read or written. If `-o` was given and writing failed, or an error was found while the output was being written, the partial output file is removed. |
 | 2 | Bad usage, for example no input file or an unknown option. |
 
 # The language
@@ -561,8 +561,11 @@ giving it storage of its own (PL/M-80 manual 6.2.8).
 * **Any type:** scalars, arrays and structures can be declared `AT`, in
   procedures as well as in the main program.
 * **With INITIAL:** the values are stored at the address, as part of the
-  load image (`ORG` to the address, then `FCB`/`FDB`). In an `--os9` module
-  they are copied there at start-up.
+  load image. For an alias they become part of the storage they land in
+  (`FCB`/`FDB` in place of `RMB`), and may run on into the variables
+  declared after it; a later alias's values replace earlier ones. For a
+  number they are put there with `ORG`. In an `--os9` module they are copied
+  there at start-up, so there an alias can't be AT a DATA variable.
 * **Not allowed:** `AT` with `BASED`, with `DATA`, for a parameter, or
   with the address of a procedure, of a constant list or of a BASED
   variable.
@@ -1217,6 +1220,9 @@ next multiple of 8 plus 1.
 | `X is DATA and cannot be assigned` | assignment to a DATA variable |
 | `a BASED variable cannot be initialized`, `parameter X cannot be initialized` | initialization not allowed there |
 | `DATA in an --os9 module cannot hold addresses (use INITIAL)` | see [OS-9 modules] |
+| `INITIAL ... AT a DATA variable cannot be used with --os9 (DATA is in the module, which is read-only)` | see [OS-9 modules] |
+| `the INITIAL values of X fall outside the program's variables` | INITIAL AT an alias, with values before the first variable or after the last |
+| `an initial address of X would be split between two variables`, `the INITIAL values of X overwrite part of an initial address` | INITIAL AT an alias, with an address across two variables, or a value over one byte of another variable's initial address |
 | `the index of an iterative DO must be a scalar variable` | `DO A = ...` where A is an array, a procedure, BASED, or undeclared |
 | `L is not a label` | `GOTO X` where X is a variable or procedure |
 | `label L is declared here but no statement at the outer level of this block has it` | a declared label used by a GOTO (or PUBLIC) but never defined |
@@ -1624,6 +1630,8 @@ They use these system calls:
   At start-up the program copies the template into the data area (the
   `RT_COPY` runtime routine) and then computes and stores any initial
   addresses, so they are right wherever the module and data area are.
+  An INITIAL alias AT a DATA variable is an error, because it would write
+  into the module.
 
 **Rules for your own OS-9 hooks:**
 
@@ -2182,7 +2190,7 @@ group of instructions.
 |---|---|
 | `lex`, `parse` | `--tokens` and `--ast` output for every number form, every keyword, precedence, dangling `ELSE` and nested procedures, against golden files |
 | `err` | 211 programs that must fail, each with the expected message and position |
-| `run` | complete programs compiled, assembled and run in `sim6809`; output and exit status compared. They cover every operator and conversion rule, control flow including iterative DO (wrap-around, re-evaluated limit and step, conversions) and DO CASE, input, procedures (including nested calls), arrays (a sieve, a sort, edge cases), structures (the manual's AIRPLANE, PAYROLL, POINT and 100×100 examples, built-ins on every reference form, BASED structures, a linked list), BASED variables and the dot operator (the manual's examples, BASED arrays and parameters, constant lists), INITIAL and DATA (the manual's examples, `(*)`, strings in BYTE and ADDRESS arrays, pointer tables, DATA in a procedure), PLUS and MINUS (32- and 24-bit arithmetic, and under interrupts), the built-ins HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR (the manual's examples, constant and computed counts, a declared HIGH hiding the built-in), the flags (BCD arithmetic with DEC, SCL/SCR through the carry, CARRY/ZERO/SIGN/PARITY), MOVE, MEMORY, STACKPTR and TIME, device registers AT sim6809's I/O block in place of INPUT and OUTPUT, TIME's delay (measured with sim6809's cycle counter: within 0 to 5% over n × 100 cycles), and INPUT and OUTPUT as ordinary names, PUBLIC procedures (ordinary, REENTRANT and untyped, whose entries must assemble in every mode), labels and GOTO (out of loops, blocks and nested procedure calls; LABEL declarations, PUBLIC and EXTERNAL labels; 10000 jumps out of three calls to check the stack is reset), AT (aliases, and variables at sim6809's I/O ports), REENTRANT procedures (the manual's SUM$ARRAY, indirect recursion, local arrays and structures, Ackermann), INTERRUPT procedures with ENABLE/DISABLE (IRQ and FIRQ from the simulator's timer interrupting arithmetic and a REENTRANT procedure the handler also uses, NMI with GOTO out), `HALT`, `--org` and `--vectors` |
+| `run` | complete programs compiled, assembled and run in `sim6809`; output and exit status compared. They cover every operator and conversion rule, control flow including iterative DO (wrap-around, re-evaluated limit and step, conversions) and DO CASE, input, procedures (including nested calls), arrays (a sieve, a sort, edge cases), structures (the manual's AIRPLANE, PAYROLL, POINT and 100×100 examples, built-ins on every reference form, BASED structures, a linked list), BASED variables and the dot operator (the manual's examples, BASED arrays and parameters, constant lists), INITIAL and DATA (the manual's examples, `(*)`, strings in BYTE and ADDRESS arrays, pointer tables, DATA in a procedure), PLUS and MINUS (32- and 24-bit arithmetic, and under interrupts), the built-ins HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR (the manual's examples, constant and computed counts, a declared HIGH hiding the built-in), the flags (BCD arithmetic with DEC, SCL/SCR through the carry, CARRY/ZERO/SIGN/PARITY), MOVE, MEMORY, STACKPTR and TIME, device registers AT sim6809's I/O block in place of INPUT and OUTPUT, TIME's delay (measured with sim6809's cycle counter: within 0 to 5% over n × 100 cycles), and INPUT and OUTPUT as ordinary names, PUBLIC procedures (ordinary, REENTRANT and untyped, whose entries must assemble in every mode), labels and GOTO (out of loops, blocks and nested procedure calls; LABEL declarations, PUBLIC and EXTERNAL labels; 10000 jumps out of three calls to check the stack is reset), AT (aliases, INITIAL AT an alias: words partly replaced or split between variables, aliases of aliases, DATA; and variables at sim6809's I/O ports), REENTRANT procedures (the manual's SUM$ARRAY, indirect recursion, local arrays and structures, Ackermann), INTERRUPT procedures with ENABLE/DISABLE (IRQ and FIRQ from the simulator's timer interrupting arithmetic and a REENTRANT procedure the handler also uses, NMI with GOTO out), `HALT`, `--org` and `--vectors` |
 | `obj` | programs of several modules (`tests/obj/*/`), each module compiled with `--obj` and assembled with `lwasm -f obj`, linked by lwlink with `runtime/plm09.link`, and run in `sim6809`: PUBLIC procedures with BYTE and ADDRESS arguments and results, a REENTRANT PUBLIC procedure recursing, calls back into the main module, a non-main module using hooks, runtime routines, INITIAL and DATA, a chain through three modules, and an exit status set in another module |
 | `fuzz` | random programs, whose arrays and structures are set up with `INITIAL`, with thousands of random expressions, array elements (with computed subscripts), element assignments, iterative DO loops over random bounds and steps, DO CASE, pointers (`.BA(k)` with reads and writes through BASED variables and BASED arrays), and members of an array of 5-byte structures, whose subscripts need a multiply; HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR with constant and computed counts; flag statements with random chains of `+ - PLUS MINUS SCL SCR DEC` and reads of `CARRY ZERO SIGN PARITY`, modelled in the order plmc09 evaluates them; half of them run inside a `REENTRANT` procedure, with the scalars on the stack. They are checked against an independent C model of the language rules; `make fuzz-test N=2000` runs more |
 | `coco`, `xroar` | the Color Computer hooks, in the simulator and on an emulated CoCo 2, including the shift and rotate built-ins, TIME (on XRoar, 40 × `TIME(250)` must take one second of field-sync interrupts) and INTERRUPT procedures (the RAM vectors, restored at exit; on XRoar, 60 field-sync IRQs) (the `xroar` suite is skipped if XRoar, the ROMs or toolshed aren't installed) |

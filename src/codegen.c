@@ -1298,6 +1298,172 @@ static const char *at_text(const Symbol *v)
     return buf;
 }
 
+/* INITIAL AT a variable (absolute programs): the values are written into
+   the storage they land in, so no ORG is needed.  Each variable they touch
+   gets an image, a cell per byte, emitted by emit_image() in place of
+   emit_init()/RMB.  The variables are laid out one after another in two
+   regions: the data section, and DATA among the code. */
+enum { C_NONE, C_BYTE, C_WORD, C_ADDR, C_CONT };
+typedef struct {
+    unsigned char kind;
+    unsigned value;                 /* C_BYTE, C_WORD */
+    const InitVal *iv;              /* C_ADDR */
+} Cell;
+
+static Cell **image;                /* per sema_vars entry, or NULL */
+
+/* a variable with storage of its own in region `code` (DATA) or not */
+static int region_var(const Symbol *v, int code)
+{
+    return !v->at && !in_frame(v) && (v->init == INIT_DATA) == code;
+}
+
+/* the variable an alias's storage belongs to, and the alias's offset in
+   it (NULL if the chain of aliases ends at a number) */
+static const Symbol *at_root(const Symbol *v, long *off)
+{
+    *off = 0;
+    while (v->at) {
+        const InitVal *iv = &v->at->val;
+        unsigned o = 0;
+        if (!iv->addr)
+            return NULL;
+        const Expr *t = iv->addr->lhs;
+        const_offset(t, &o);
+        *off += (short)((o + iv->value + v->at_off) & 0xffff);
+        v = t->sym;
+    }
+    return v;
+}
+
+static void fill_cells(Cell *c, const Symbol *v)
+{
+    unsigned at = 0;
+    for (int k = 0; k < v->init_vals.len; k++) {
+        const InitVal *iv = v->init_vals.items[k];
+        if (iv->size == 1)
+            c[at] = (Cell){ C_BYTE, iv->value & 0xff, NULL };
+        else {
+            c[at] = iv->addr ? (Cell){ C_ADDR, 0, iv } : (Cell){ C_WORD, iv->value & 0xffff, NULL };
+            c[at + 1] = (Cell){ C_CONT, 0, NULL };
+        }
+        at += iv->size;
+    }
+}
+
+/* store one value of alias `a` at byte `addr` of a region */
+static void place_cell(const Symbol *a, int code, long addr, Cell val, unsigned size)
+{
+    long start = 0;
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *v = sema_vars.items[i];
+        if (!region_var(v, code))
+            continue;
+        long n = var_bytes(v);
+        if (addr < start || addr >= start + n) {
+            start += n;
+            continue;
+        }
+        if (addr + size > start + n) {      /* a word across two variables */
+            if (val.kind == C_ADDR)
+                error_at(a->at->loc, "an initial address of %s would be split between "
+                         "two variables", a->name);
+            place_cell(a, code, addr, (Cell){ C_BYTE, val.value >> 8, NULL }, 1);
+            place_cell(a, code, addr + 1, (Cell){ C_BYTE, val.value & 0xff, NULL }, 1);
+            return;
+        }
+        if (!image[i]) {
+            image[i] = xcalloc((size_t)n, sizeof (Cell));
+            fill_cells(image[i], v);
+        }
+        Cell *c = image[i];
+        long at = addr - start;
+        /* a word partly overwritten keeps its other byte */
+        for (long k = at; k < at + (long)size; k++) {
+            long first = c[k].kind == C_CONT ? k - 1 : k;
+            if ((c[first].kind == C_WORD || c[first].kind == C_ADDR)
+                && (first < at || first + 1 >= at + (long)size)) {
+                if (c[first].kind == C_ADDR)
+                    error_at(a->at->loc, "the INITIAL values of %s overwrite part of an "
+                             "initial address", a->name);
+                unsigned w = c[first].value;
+                c[first] = (Cell){ C_BYTE, w >> 8, NULL };
+                c[first + 1] = (Cell){ C_BYTE, w & 0xff, NULL };
+            }
+        }
+        c[at] = val;
+        if (size == 2)
+            c[at + 1] = (Cell){ C_CONT, 0, NULL };
+        return;
+    }
+    error_at(a->at->loc, "the INITIAL values of %s fall outside the program's variables",
+             a->name);
+}
+
+static void build_images(void)
+{
+    image = xcalloc(sema_vars.len ? (size_t)sema_vars.len : 1, sizeof *image);
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *a = sema_vars.items[i];
+        long off;
+        if (!a->at || a->init != INIT_INITIAL)
+            continue;
+        const Symbol *root = at_root(a, &off);
+        if (!root)
+            continue;                       /* AT a number: ORG there */
+        int code = root->init == INIT_DATA;
+        long addr = 0;
+        for (int k = 0; k < sema_vars.len && sema_vars.items[k] != root; k++)
+            if (region_var(sema_vars.items[k], code))
+                addr += var_bytes(sema_vars.items[k]);
+        addr += off;
+        for (int k = 0; k < a->init_vals.len; k++) {
+            const InitVal *iv = a->init_vals.items[k];
+            Cell val = iv->size == 1 ? (Cell){ C_BYTE, iv->value & 0xff, NULL }
+                     : iv->addr ? (Cell){ C_ADDR, 0, iv }
+                     : (Cell){ C_WORD, iv->value & 0xffff, NULL };
+            place_cell(a, code, addr, val, iv->size);
+            addr += iv->size;
+        }
+    }
+}
+
+/* a variable's image as FCB/FDB/RMB lines after `label` */
+static void emit_image(const char *label, const Cell *c, unsigned n)
+{
+    unsigned i = 0;
+    int first = 1;
+
+    fprintf(out, "%s", label);
+    while (i < n) {
+        const char *op;
+        unsigned j = i;
+        if (c[i].kind == C_NONE) {
+            while (j < n && c[j].kind == C_NONE)
+                j++;
+            fprintf(out, "%s\tRMB\t%u", first ? "" : "\n", j - i);
+        } else {
+            op = c[i].kind == C_BYTE ? "FCB" : "FDB";
+            fprintf(out, "%s\t%s\t", first ? "" : "\n", op);
+            for (int run = 0; j < n && run < 8; run++) {
+                if (c[j].kind == C_NONE || (c[j].kind == C_BYTE) != (c[i].kind == C_BYTE))
+                    break;
+                fprintf(out, "%s", run ? "," : "");
+                if (c[j].kind == C_BYTE)
+                    fprintf(out, "$%02X", c[j].value);
+                else if (c[j].kind == C_WORD)
+                    fprintf(out, "$%04X", c[j].value);
+                else
+                    fprintf(out, "%s", addr_text(c[j].iv));
+                j += c[j].kind == C_BYTE ? 1 : 2;
+            }
+        }
+        first = 0;
+        i = j;
+    }
+    fputc('\n', out);
+}
+
 /* a REENTRANT procedure's variables: offsets from Y (see layout_frame) */
 static void emit_frame(const Proc *p)
 {
@@ -1336,22 +1502,30 @@ initial:
         if (which != VARS_ALL
             && (which == VARS_INITIAL) != (v->init == INIT_INITIAL && !v->at))
             continue;
-        if (v->at) {                        /* no storage of its own */
-            fprintf(out, "%s\tEQU\t%s\n", v->asm_name, at_text(v));
-            if (v->init == INIT_INITIAL && !pic) {
-                /* put the values there, then carry on where we were */
-                int here = new_label();
-                fprintf(out, "L%d\tEQU\t*\n", here);
-                emit("ORG\t%s", v->asm_name);
-                emit_init(v, "", 1);
-                emit("ORG\tL%d", here);
-            }
+        if (v->at)                          /* no storage of its own: below */
             continue;
-        }
-        if (v->init == INIT_INITIAL && !pic)
+        if (image && image[i])              /* with INITIAL AT values in it */
+            emit_image(v->asm_name, image[i], var_bytes(v));
+        else if (v->init == INIT_INITIAL && !pic)
             emit_init(v, v->asm_name, 0);   /* loaded with the program */
         else
             fprintf(out, "%s\tRMB\t%u\n", v->asm_name, var_bytes(v));
+    }
+    /* the aliases, after everything they may refer to (an EQU may not
+       refer forward) */
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *v = sema_vars.items[i];
+        if (!v->at || v->init == INIT_DATA || in_frame(v) || which == VARS_INITIAL)
+            continue;
+        fprintf(out, "%s\tEQU\t%s\n", v->asm_name, at_text(v));
+        if (v->init == INIT_INITIAL && !pic && v->absolute) {
+            /* AT a number: put the values there, then carry on */
+            int here = new_label();
+            fprintf(out, "L%d\tEQU\t*\n", here);
+            emit("ORG\t%s", v->asm_name);
+            emit_init(v, "", 1);
+            emit("ORG\tL%d", here);
+        }
     }
 }
 
@@ -1363,7 +1537,10 @@ static void emit_code_data(void)
         char label[32];
         if (v->init == INIT_DATA) {
             fprintf(out, "\n; DATA %s\n", v->name);
-            emit_init(v, v->asm_name, 0);
+            if (image && image[i])
+                emit_image(v->asm_name, image[i], var_bytes(v));
+            else
+                emit_init(v, v->asm_name, 0);
         } else if (needs_template(v)) {
             fprintf(out, "\n; INITIAL values of %s\n", v->name);
             snprintf(label, sizeof label, "L%d", tpl[i]);
@@ -1561,6 +1738,8 @@ void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
     for (int i = 0; i < sema_vars.len; i++)
         if (needs_template(sema_vars.items[i]))
             tpl[i] = new_label();
+    if (!pic && !opt->obj)
+        build_images();
 
     if (opt->os9) {
         /* OS-9 program module: inside MOD ... EMOD, RMB reserves space in

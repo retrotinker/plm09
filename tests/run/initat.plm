@@ -1,0 +1,29 @@
+/* INITIAL AT the location of a variable: the values are part of the
+   storage they land in.  Covers a word partly overwritten, a word split
+   between two variables, an alias of an alias, a negative offset, an
+   initial address, and a later alias overriding earlier values
+   (initatdata: an alias of a DATA variable).  Expected values in comments. */
+INITAT: DO;
+PUTDEC: PROCEDURE (N) EXTERNAL; DECLARE N ADDRESS; END PUTDEC;
+DECLARE W (2) ADDRESS INITIAL (1234H, 5678H);
+DECLARE WLOW BYTE AT (.W(0) + 1) INITIAL (0AAH);    /* W(0) = 12AAH */
+DECLARE A (3) BYTE INITIAL (1, 2, 3);
+DECLARE B (3) BYTE;
+DECLARE SPAN ADDRESS AT (.A(2)) INITIAL (0BEEFH);   /* A(2) = 0BEH, B(0) = 0EFH */
+DECLARE MID (2) BYTE AT (.B(1));
+DECLARE MID2 BYTE AT (.MID(1) - 1) INITIAL (77);     /* B(1), through MID */
+DECLARE BACK BYTE AT (.B - 2) INITIAL (9);           /* A(1) */
+DECLARE P ADDRESS;
+DECLARE PTR ADDRESS AT (.P) INITIAL (.W(1));
+DECLARE TWICE BYTE AT (.A(0)) INITIAL (50);          /* replaces A(0) = 1 */
+DECLARE PTR2 BASED PTR ADDRESS;
+
+CALL PUTDEC(W(0));                                   /* 4778 */
+CALL PUTDEC(W(1));                                   /* 22136 */
+CALL PUTDEC(A(0));                                   /* 50 */
+CALL PUTDEC(A(1));                                   /* 9 */
+CALL PUTDEC(A(2));                                   /* 190 */
+CALL PUTDEC(B(0));                                   /* 239 */
+CALL PUTDEC(B(1));                                   /* 77 */
+CALL PUTDEC(PTR2);                                   /* 22136 */
+END INITAT;

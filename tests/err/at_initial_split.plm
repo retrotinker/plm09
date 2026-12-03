@@ -1,0 +1,2 @@
+/* an initial address can't be split between two variables */
+T: DO; DECLARE X BYTE, Z BYTE; DECLARE Q ADDRESS AT (.X) INITIAL (.Z); END T;

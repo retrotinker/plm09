@@ -1,0 +1,1 @@
+2:69: error: INITIAL ... AT a DATA variable cannot be used with --os9 (DATA is in the module, which is read-only)

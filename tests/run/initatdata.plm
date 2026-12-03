@@ -1,0 +1,10 @@
+/* INITIAL AT a DATA variable: the values are part of the DATA, among the code */
+/* NOT-OS9: DATA is in the module there, so INITIAL can't change it */
+INITATDATA: DO;
+PUTDEC: PROCEDURE (N) EXTERNAL; DECLARE N ADDRESS; END PUTDEC;
+DECLARE D (3) BYTE DATA (4, 5, 6);
+DECLARE DTWO BYTE AT (.D(1)) INITIAL (55);
+CALL PUTDEC(D(0));                                   /* 4 */
+CALL PUTDEC(D(1));                                   /* 55 */
+CALL PUTDEC(D(2));                                   /* 6 */
+END INITATDATA;

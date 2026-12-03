@@ -640,6 +640,9 @@ static void declare_var(VarDecl *v, Scope *scope)
     }
     if (v->at)                  /* after INITIAL, which may set a (*) dimension */
         place_at(sym, v, scope);
+    if (sema_pic && sym->init == INIT_INITIAL && sym->in_code)
+        error_at(v->init->loc, "INITIAL ... AT a DATA variable cannot be used with --os9 "
+                 "(DATA is in the module, which is read-only)");
     /* a REENTRANT procedure's variables are in its stack frame, except DATA
        (read-only) and variables AT a fixed address or AT a static variable */
     if (scope->proc && scope->proc->reentrant && !sym->in_code

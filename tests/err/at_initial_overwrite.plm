@@ -1,0 +1,2 @@
+/* INITIAL AT can't replace one byte of an initial address */
+T: DO; DECLARE P ADDRESS INITIAL (.P); DECLARE L BYTE AT (.P + 1) INITIAL (1); END T;

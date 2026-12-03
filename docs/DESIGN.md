@@ -215,7 +215,7 @@ Operators group left to right.
 
 The full list of messages is in `plmc09.md`.
 
-**Diagnostics** take the form `file:line:col: error: ...`. Compilation stops at the first error. The exit status is 0 on success, 1 on an error, and 2 on bad usage.
+**Diagnostics** take the form `file:line:col: error: ...`. Compilation stops at the first error (codegen reports a few too, about INITIAL AT, and then removes the partly written output file). The exit status is 0 on success, 1 on an error, and 2 on bad usage.
 
 ## Codegen (src/codegen.c)
 **Registers and evaluation**
@@ -259,7 +259,8 @@ The full list of messages is in `plmc09.md`.
 **AT:**
 - The parser attaches one `AtSpec` to all names of a declaration; sema's `place_at()` evaluates it once with `restricted()` and gives each name the next offset (`Symbol.at_off`), after INITIAL so that `(*)` dimensions are known.
 - A number makes the variable `absolute` (labels `M_X`); a location makes an alias, which inherits the target's `absolute` and `in_code`.
-- Codegen emits an `EQU` instead of storage. INITIAL AT is `ORG` to the address, `FCB`/`FDB`, and `ORG` back; in `--os9` mode it goes through the same `RT_COPY` prologue as other INITIAL variables.
+- Codegen emits an `EQU` instead of storage, after all the variables' storage (`emit_variables()`), so that no `EQU` refers forward: bcc09's as09, which is to replace lwasm, can't resolve that.
+- INITIAL AT an alias (absolute programs) needs no `ORG`, which an as09 object file only allows to an absolute address: `build_images()` follows the chain of aliases to the variable with storage (`at_root()`) and writes the values into a per-byte image (`Cell`) of the variables they land in, laid out in order in two regions (the data section, and DATA among the code). `emit_image()` then emits those variables as `FCB`/`FDB`/`RMB`. Values may run on into the next variables; a later alias replaces earlier values, and a word partly replaced becomes two bytes. Codegen reports values outside the region and initial addresses split or partly replaced (`error_at()`, which then removes the output file through `output_path`). INITIAL AT a number is still `ORG` to the address, `FCB`/`FDB`, and `ORG` back. In `--os9` mode INITIAL AT goes through the same `RT_COPY` prologue as other INITIAL variables, and sema rejects INITIAL AT a DATA variable, which would write into the module.
 - The os9 suite builds the `PLMCARGS` run tests too (including `atabs`, whose fixed addresses can't run under memory protection) and checks their code, and `os9_check_pic` rejects an `M_X` operand with an index register.
 
 **Structures:**
@@ -468,7 +469,7 @@ XRoar details the suite relies on:
 - `-load` doesn't place a `.BIN` in RAM, and `-run` bypasses BASIC's EXEC. That is why the suite uses a disk image and `LOADM`.
 
 How the nitros9 suite works:
-- Each module and its `.in` file go onto a copy of the boot disk. The copy is first padded to the size its LSN0 header gives (`DD.TOT`). Disk images are often stored truncated, and XRoar then sees fewer cylinders than the file system uses, so files allocated past the end are silently corrupted. This was found when the suite grew to 12 programs.
+- The programs are the run tests without `PLMCARGS` or a `NOT-OS9` line. Each module and its `.in` file go onto a copy of the boot disk. The copy is first padded to the size its LSN0 header gives (`DD.TOT`). Disk images are often stored truncated, and XRoar then sees fewer cylinders than the file system uses, so files allocated past the end are silently corrupted. This was found when the suite grew to 12 programs.
 - The `startup` script starts with `-x`, so that `exit.plm`'s status 42 doesn't abort it. It then runs `t<name> </dd/<name>.in >/dd/<name>.out` for each program, with an empty file as stdin for programs that have no `.in`.
 - The script ends with `tdone` (`tests/nitros9/done.asm`), which reads the unused I/O address `$FF6A`. XRoar traps on that read (`-trap read=0xFF6A`) and quits, so no time budget has to be guessed. XRoar's `-timeout` counts emulated seconds and only guards against hangs.
 - XRoar writes the disk back, and `os9 copy -l` extracts each output with its CRs turned into newlines.
@@ -515,7 +516,7 @@ How the dragonflex suite works (each point was found the hard way):
 - `runtime/coco/plm09.link` (0.4.1; code at `$0E00`) and the coco test `obj`; the fake ROM's EXEC address is `PROG`
 - LITERALLY: the lexer's `T_STRING`, parser-level substitution with scopes and raw names, the run test `literally`, a parse golden showing the expansion, and error tests
 - BASED variables and the dot operator: the run test `based`, pointer statements in the fuzz generator, a parse golden and error tests
-- INITIAL and DATA, `(*)`, and strings of any length in value lists: the run test `initial`, INITIAL set-up in the fuzz generator, a parse golden and error tests
+- INITIAL and DATA, `(*)`, and strings of any length in value lists: the run tests `initial`, `initat` and `initatdata` (INITIAL AT an alias), INITIAL set-up in the fuzz generator, a parse golden and error tests
 - structures and `SIZE`, and BYTE/ADDRESS typing for `LENGTH`/`LAST`: the run test `structs`, structure members in the fuzz generator, a parse golden and error tests
 - labels and GOTO: the run test `goto` (including 10000 GOTOs out of three nested calls, which crashes if the stack isn't reset), a parse golden and error tests
 - AT: the run tests `at` (aliases) and `atabs` (fixed addresses, sim6809's I/O ports), a parse golden and error tests

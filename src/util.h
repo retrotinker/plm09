@@ -28,6 +28,10 @@ void *xrealloc(void *p, size_t n);
 char *xstrdup(const char *s);
 char *xstrndup(const char *s, size_t n);
 
+/* the output file being written, removed if an error stops the compiler
+   (codegen can report errors too) */
+extern const char *output_path;
+
 /* "file:line:col: error: msg" and exit(1) */
 _Noreturn void error_at(Loc loc, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
