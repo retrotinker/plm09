@@ -1,0 +1,7 @@
+- replace usage of lwasm with using tools from the retrotinker/bcc09 project
+- fork this project to create a plm01 project
+  - use the mc6801-tools for assembler, linker, etc
+  - drop 6809-based target like coco, os9, simon6809, searle6809, and kswitchit
+  - add mc10 target
+  - add Psion organizer target
+  - add Epson HX-20 target
