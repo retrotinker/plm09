@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-plm09 is a Linux compiler (`plmc`, written in C11) for a minimal "tiny core" subset of PL/M. It emits 6809 assembly for the lwasm assembler (lwtools 4.24). The target is a bare, generic 6809: all I/O goes through hook routines the user supplies. The headless 6809 simulator `sim6809` runs the generated code in automated tests. It was in this repo (`sim/`, with `srec2flex` in `tools/`) until 0.5.0 and is now its own project, https://github.com/retrotinker/sim6809 (local clone `~/claude/sim6809`, with its own CLAUDE.md); changes to the simulator go there. XRoar and MAME are installed, but they are for manual spot checks only.
+plm09 is a Linux compiler (`plmc`, written in C11) for a minimal "tiny core" subset of PL/M. It emits 6809 assembly for the lwasm assembler (lwtools 4.24). The target is a bare, generic 6809: all I/O goes through hook routines the user supplies. The headless 6809 simulator `sim6809` (with `srec2flex`) runs the generated code in the automated tests. It is a separate project, https://github.com/retrotinker/sim6809 (local clone `~/claude/sim6809`, with its own CLAUDE.md), and changes to the simulator go there. XRoar runs the xroar, dragonflex and nitros9 suites; it and MAME are also available for manual spot checks.
 
-**Status:** milestones M0–M10 from `docs/DESIGN.md` are all done: the full tiny-core language compiles and runs. User-facing documentation (language, semantics, hook ABI, options) is in `README.md`; keep it in step with the code. Commit at each milestone.
+**Status:** milestones M0–M10 from `docs/DESIGN.md` are all done: the full tiny-core language compiles and runs. `contrib/` has example programs built against an installed plm09 (`make -C contrib [TARGET=os9]`).
 
 Requirements: gcc, make, lwasm/lwtools and `sim6809`/`srec2flex` on PATH (or `make test SIM6809=... SREC2FLEX=...`; e.g. `PATH=~/claude/sim6809/build:$PATH`), and python3 (for the man suite, the RPM documentation patch and decoding XRoar snapshots). The optional xroar suite also uses XRoar with CoCo ROMs in `~/.xroar/roms` and toolshed's `decb`.
 
@@ -17,7 +17,7 @@ Requirements: gcc, make, lwasm/lwtools and `sim6809`/`srec2flex` on PATH (or `ma
 - `make rpm` / `make srpm` build `plm09.spec` from `git archive v$(VERSION)` (the release tag, matching the spec's `Source0` on GitHub; HEAD until the version is tagged, so commit first; after tagging, only spec changes reach the RPM, as Release bumps) into `build/rpm`; check with `rpmlint` and `mock -r fedora-44-x86_64`. `VERSION` in the Makefile (`PLM09_VERSION`, printed by `--version`) must match the spec's `Version`; bump both and add a `%changelog` entry together. The spec's `%check` runs only the suites needing no external images; it `BuildRequires: sim6809`, so a mock build needs the sim6809 RPM (`mock --addrepo` a local repo made with `createrepo_c`, or the GitHub release's RPM).
 - The RPM's docs say `-I /usr/share/plm09/runtime ...`: `make rpm` generates `SOURCES/plm09-$(VERSION)-datadir.patch` with `tools/rpmdocs.py`, which rewrites every `-I runtime` and `runtime/...` path in the files listed in `RPMDOCS` (Makefile) and swaps each `<!-- source-paths -->` block (`.\" source-paths` in man pages) for the `installed-paths` comment block before it, with `@RUNTIME@` filled in. It fails if a listed file doesn't change, so add a file to `RPMDOCS` only if it has runtime paths, and wrap any sentence that is only true in the source tree ("in place of `-I runtime`") in such a block. The spec rebuilds the PDFs from the patched Markdown; bump `Release` and `%changelog` for packaging-only changes.
 - `make test` runs every suite in this order: rt, man, lex, parse, err, run, obj, coco, xroar, os9, nitros9, flex, dragonflex, simon6809, kswichit, searle6809, fuzz.
-- A single suite: `make rt-test`, `make man-test`, `make lex-test`, `make parse-test`, `make err-test`, `make run-test`, `make obj-test`, `make coco-test`, `make xroar-test`, `make os9-test OS9N=25`, `make nitros9-test`, `make flex-test FLEXN=25`, `make dragonflex-test`, `make simon6809-test`, `make kswichit-test`, `make searle6809-test`, or `make fuzz-test N=500`.
+- A single suite: `make <suite>-test`. Fuzz seed counts: `N` (fuzz, default 200), `OS9N` and `FLEXN` (fuzz seeds added to os9/flex, default 25).
 - `make run F=prog.plm` compiles, assembles and simulates one program, then prints its output.
 - `make clean` removes `build/`.
 - GitHub Actions CI (`.github/workflows/ci.yml`) runs `make test` with gcc and clang in a `fedora:44` container on every PR and push to master, with sim6809 built from retrotinker/sim6809's master and put on PATH; the suites needing XRoar, ROMs or disk images skip themselves there. Failing runs upload `build/tests/`. Changing workflow files needs the gh token's `workflow` scope.
@@ -66,7 +66,7 @@ Every changed or added feature must update the matching files in `docs/`, in the
 - `README.md` as well, whenever anything users see changes
 - `docs/man/plmc.1` whenever plmc's options, exit statuses or usage change (the man suite checks every `--help` option appears)
 
-Then run `make docs` and commit the regenerated PDFs. The manuals quote real output and messages, so take them from actual runs and check them against the code (for example `plmc --help`, and the `error_at`/`unsupported` strings in `src/`).
+Then run `make docs` and commit the regenerated `docs/plmc.pdf`. The manuals quote real output and messages, so take them from actual runs and check them against the code (for example `plmc --help`, and the `error_at`/`unsupported` strings in `src/`).
 
 ## Architecture
 
@@ -86,12 +86,7 @@ The pipeline is `lexer.c` → `parser.c` (recursive descent, builds `ast.h` node
 - **Built-ins:** all PL/M-80 built-in procedures other than LENGTH/LAST/SIZE, on undeclared names, become `E_BUILTIN` (`builtin`, `lhs` = argument, `rhs` = count; MOVE keeps `args`) in `check_value_builtin()` (table `builtins[]`; TIME and MOVE only as `CALL`), compiled by `gen_builtin()`; `exprgen.c` models most of them. The predeclared variables MEMORY and STACKPTR are symbols (`Symbol.predef`) in a scope with id -1 around the program's, so declarations hide them: MEMORY is the label `RT_MEMORY` (after everything, or `--memory` bytes of an OS-9 data area), and a read of STACKPTR becomes `BI_STACKPTR`. Hooks give `RT_CYCLES100` (TIME). INPUT and OUTPUT (8080 port I/O) are deliberately not provided: `lookup()` reports an undeclared one as "not supported" (use a BYTE variable AT the device), and they are ordinary declarable names.
 - **Structures:** `NAME[(i)].M[(j)]` becomes `E_MEMBER` (`member_suffix()`). A whole structure is only allowed under `.` and the built-ins, which sema tracks with `whole_ok`/`shorthand_ok`; always check subscripts with `check_sub()`, which clears them.
 - **Declaration order:** sema processes declarations in source order (declare before use). A procedure's name is visible inside its own body. The one exception: `check_block` predeclares the outer level's REENTRANT procedures (`Symbol.pending`), and `lookup()` lets only REENTRANT procedures see a pending one.
-- **Output of sema:** it gives every `Expr` a `type`, resolves `sym`, sets `Stmt.proc` for RETURN, and fills `sema_vars` (the data section) and `sema_procs` (the order procedures are emitted in).
-
-What sema does:
-- annotates every expression with BYTE or ADDRESS
-- checks argument counts and typed/untyped procedure use
-- builds a call graph and rejects any cycle through a procedure that isn't REENTRANT (`check_recursion`), because those use static storage as in classic PL/M-80
+- **Output of sema:** it gives every `Expr` a `type` (BYTE or ADDRESS), resolves `sym`, sets `Stmt.proc` for RETURN, and fills `sema_vars` (the data section) and `sema_procs` (the order procedures are emitted in). It also checks argument counts and typed/untyped procedure use, and builds a call graph that rejects any cycle through a procedure that isn't REENTRANT (`check_recursion`), because those use static storage as in classic PL/M-80.
 
 Debug output: `plmc --tokens` and `plmc --ast`.
 
