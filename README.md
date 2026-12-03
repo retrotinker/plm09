@@ -1,8 +1,11 @@
 # plm09: a minimal PL/M compiler for the 6809
 
 `plmc09` compiles a small subset of PL/M-80 into 6809 assembly source for
-[lwasm](http://www.lwtools.ca/) (lwtools 4.24). The output is not tied to any
-machine: all I/O goes through a small hooks file that you supply. The test
+[bcc09](https://github.com/retrotinker/bcc09)'s assembler `as09`; its linker
+`ld09` links the program with plm09's runtime libraries (OS-9 modules are
+assembled by [lwasm](http://www.lwtools.ca/) instead). The output is not tied
+to any machine or address: all I/O goes through a small hooks library that
+you choose, or supply, when linking. The test
 suite runs the compiled programs in
 [sim6809](https://github.com/retrotinker/sim6809), a headless 6809 simulator
 that was part of this repository until version 0.5.0.
@@ -11,16 +14,16 @@ Full manual: [docs/plmc09.pdf](docs/plmc09.pdf) (Markdown source next to it).
 
 ## Building
 
-Requires gcc, make, lwtools and [bcc09](https://github.com/retrotinker/bcc09)'s
-`as09` and `ar09` (which build the runtime libraries for its linker `ld09`;
-`AS09=...`, `AR09=...` name others). `make test` also needs bcc09's `ld09`
-and `objcopy09`, python3 and
-[sim6809](https://github.com/retrotinker/sim6809) (`sim6809` and `srec2flex`
-on PATH, or `make test SIM6809=... SREC2FLEX=...`), and its `xroar` suite uses XRoar with CoCo ROMs and toolshed's `decb` when they are
-installed.
+Requires gcc, make, [bcc09](https://github.com/retrotinker/bcc09)'s `as09`
+and `ar09` (which build the runtime libraries; `AS09=...`, `AR09=...` name
+others) and lwtools. `make test` also needs bcc09's `ld09` and `objcopy09`,
+python3 and [sim6809](https://github.com/retrotinker/sim6809) (`sim6809`, and
+`srec2flex` for the dragonflex suite, on PATH, or `make test SIM6809=...
+LD09=...`), and its `xroar` suite uses XRoar with CoCo ROMs and toolshed's
+`decb` when they are installed.
 
 ```
-make            # build/plmc09
+make            # build/plmc09 and the runtime libraries
 make test       # all test suites
 make install    # copy plmc09 to BINDIR (default /usr/local/bin), its man page
                 # to MANDIR/man1 (default /usr/local/share/man) and the runtime
@@ -38,17 +41,17 @@ in this document use that directory.
 -->
 <!-- source-paths -->
 The runtime and hooks files are installed in `DATADIR/plm09/runtime`, so an
-installed plmc09's output is assembled with `-I
-/usr/local/share/plm09/runtime -I /usr/local/share/plm09/runtime/sim` in
-place of `-I runtime -I runtime/sim`.
+installed plmc09's output is linked with
+`-L/usr/local/share/plm09/runtime -L/usr/local/share/plm09/runtime/sim` in
+place of `-Lruntime -Lruntime/sim`.
 <!-- /source-paths -->
 
 **Fedora RPM:** `make rpm` builds `plm09.spec` into `build/rpm` from the
 release tag `v$(VERSION)` (the same files as the GitHub release archive the
 spec's `Source0` names; HEAD while the version isn't tagged yet, and never
 uncommitted changes), running the test suites
-that need only lwasm, sim6809, python3 and groff (so the sim6809 RPM must be
-installed, or given to `mock` with `--addrepo`); `make rpm` first removes the RPMs of earlier builds; `make srpm` makes just the source
+that need only bcc09, lwasm, sim6809, python3 and groff (so the bcc09 and
+sim6809 RPMs must be installed, or given to `mock` with `--addrepo`); `make rpm` first removes the RPMs of earlier builds; `make srpm` makes just the source
 RPM (for `mock`). The RPM build applies a patch, made by
 `tools/rpmdocs.py`, that changes the documentation's runtime paths to the
 installed directory, `%{_datadir}/plm09/runtime`, and rebuilds the PDFs. Then:
@@ -61,8 +64,10 @@ It installs plmc09 in `/usr/bin`, its man page, and the runtime in
 `/usr/share/plm09/runtime`:
 
 ```
-plmc09 -o hello.asm hello.plm
-lwasm -9 -f srec -I /usr/share/plm09/runtime -I /usr/share/plm09/runtime/sim -o hello.s19 hello.asm
+plmc09 -o hello.s hello.plm
+as09 -o hello.o hello.s
+ld09 -T0100 -L/usr/share/plm09/runtime -L/usr/share/plm09/runtime/sim -o hello.out -Cplm hello.o -lhooks -lplm
+objcopy09 -O srec hello.out hello.s19
 sim6809 hello.s19
 ```
 
@@ -86,27 +91,36 @@ END HELLO;
 ```
 
 ```
-build/plmc09 -o hello.asm hello.plm
-lwasm -9 -f srec -I runtime -I runtime/sim -o hello.s19 hello.asm
+build/plmc09 -o hello.s hello.plm
+as09 -o hello.o hello.s
+ld09 -T0100 -Lruntime -Lruntime/sim -o hello.out -Cplm hello.o -lhooks -lplm
+objcopy09 -O srec hello.out hello.s19
 sim6809 hello.s19
 ```
 
-`make run F=hello.plm` does all three steps. `contrib/` has two example programs and a Makefile that builds and runs them with an installed plm09 (the RPM's `/usr/share/plm09`): `make -C contrib`, or `make -C contrib TARGET=os9`. The RPM installs them in `/usr/share/doc/plm09/contrib`; copy that directory somewhere writable to build them.
+`as09` assembles the program into an object file. `ld09` loads it at `$0100`
+(`-T`; ld09 takes its arguments attached) and links it with the start-up
+code (`-Cplm`: `crtplm.o`), the simulator's hooks (`-lhooks`, found through
+`-Lruntime/sim`) and the runtime routines it uses (`-lplm`). `objcopy09`
+writes S-records. `make run F=hello.plm` does all of it. `contrib/` has two example programs and a Makefile that builds and runs them with an installed plm09 (the RPM's `/usr/share/plm09`): `make -C contrib`, or `make -C contrib TARGET=os9`. The RPM installs them in `/usr/share/doc/plm09/contrib`; copy that directory somewhere writable to build them.
 
-For real hardware, replace `-I runtime/sim` with the directory that holds your
-own `plm_hooks.asm` (see [Hooks](#hooks)). You can also choose another output
-format, such as `-f decb` or `-f raw`.
+For other machines, replace `-Lruntime/sim` with another target's directory
+(see [Hooks](#hooks)), or link your own hooks object in place of `-lhooks`,
+and pick objcopy09's output format: `-O decb` (a CoCo `.BIN`), `-O flex` (a
+FLEX `.CMD`), `-O binary`, and others.
+
+Before 0.7.0 plmc09 wrote lwasm source for every target, with the options
+`--org` (now ld09's `-T`) and `--obj` (now every output is an object); it
+rejects them with a message saying so.
 
 ### plmc09 options
 
 | Option | Meaning |
 |---|---|
-| `-o FILE` | output file (default: stdout) |
+| `-o FILE` | output file, for as09 (default: stdout) |
 | `-I DIR` | also look for `$INCLUDE` files in DIR (after the including file's directory) |
-| `--org ADDR` | load and start address, default `$0100` (`$2000`, `2000H` and `0x2000` are all accepted) |
-| `--vectors` | also emit `FDB RT_START` at `$FFFE`, the reset vector, and the vectors of INTERRUPT procedures |
-| `--obj` | write a module for `lwasm -f obj`, to be linked with lwlink (see [Object files](#object-files)) |
-| `--os9` | generate a position-independent OS-9 program module |
+| `--vectors` | also emit the vector table at `$FFF0`: the reset vector (`RT_START`) and the vectors of INTERRUPT procedures; link with `-Sruntime/vectors.ld`, which places it and writes S-records |
+| `--os9` | generate a position-independent OS-9 program module, for lwasm |
 | `--stack N` | with `--os9`: stack bytes in the data area (default 256) |
 | `--name NAME` | with `--os9`: module name (default: the program's name) |
 | `--memory N` | with `--os9`: bytes of the data area for `MEMORY` (default 0) |
@@ -225,17 +239,21 @@ misreading them.
 
 ## Hooks
 
-The generated file `INCLUDE`s `plm_crt0.asm`, `plm_rt.asm` (both in `runtime/`)
-and `plm_hooks.asm`. lwasm finds `plm_hooks.asm` through `-I`, so the same
-compiler output can target any machine.
+ld09 links the program with the start-up code `runtime/crtplm.o`, the
+runtime library `runtime/libplm.a` (only the routines the program uses) and a
+hooks library, `libhooks.a`, found through `-L`: so the same compiler output
+can target any machine. A hooks file is an as09 module (`hooks.s`) that
+exports its symbols.
 
-**Symbols a hooks file must define**
+**Symbols a hooks file must define (and EXPORT)**
 
 | Symbol | Purpose |
 |---|---|
 | `RT_STACKTOP` | the initial S. The stack grows down from here. 0 means keep the caller's stack; the caller's S is saved in `RT_ENTRYS`, so `PLM_EXIT` can return with `LDS RT_ENTRYS` / `RTS`. |
 | `PLM_EXIT` | jumped to when the program finishes, with the exit status in B (0 for a normal end) |
 | `PLM_HALT` | jumped to by `HALT` |
+| `RT_CYCLES100`, `RT_TIMEK` | only for programs that use `TIME`: CPU cycles in 100 µs, and `(RT_CYCLES100-4)/8` for the runtime's delay loop |
+| `PLM_SETINT` | only for programs with INTERRUPT procedures: installs handler X for interrupt B |
 | one label per `EXTERNAL` procedure | the procedure's PL/M name, in upper case |
 
 **Calling convention for EXTERNAL procedures**
@@ -259,15 +277,19 @@ PUTCH   STB   $FF00     ; PUTCH: PROCEDURE (C) EXTERNAL; DECLARE C BYTE;
 - **`runtime/simon6809/`**, for the Simon6809 board under its BUGGY monitor. See [Simon6809](#simon6809).
 - **`runtime/kswichit/`**, for Wichit Sirichote's 6809 Microprocessor Kit under its monitor. See [6809 Microprocessor Kit](#6809-microprocessor-kit).
 - **`runtime/searle6809/`**, for Grant Searle's 6809 SBC (and Jeff Tranter's PCB of it), under the ASSIST09 monitor or BASIC. See [Grant Searle's 6809 SBC](#grant-searles-6809-sbc).
-- **`runtime/example/`**, a template for an MC6850 ACIA board. It has the same four procedures, with `PUTDEC` written on top of `RT_DIV16`. Copy it and adjust the addresses for your machine. The test suite only checks that it assembles.
+- **`runtime/example/`**, a template for an MC6850 ACIA board. It has the same four procedures, with `PUTDEC` written on top of `RT_DIV16`. Copy `hooks.s`, adjust the addresses for your machine, assemble it (`as09 -o hooks.o hooks.s`) and link `hooks.o` in place of `-lhooks`. The test suite only checks that it assembles and links.
 
-## Object files
+as09 has no `-D` and no conditional assembly on defined symbols, so a value
+such as a stack top or a clock rate is changed by editing a copy of the
+hooks file.
 
-A program can be split into modules, compiled with `--obj`, assembled into
-object files with `lwasm -f obj`, and linked with `lwlink`. The **main
-module** is the one with statements; it holds the startup code, runtime and
-hooks for all of them. The others hold only declarations. Modules call each
-other's `PUBLIC` procedures through `EXTERNAL` declarations:
+## Programs of several modules
+
+Every module plmc09 compiles is an object for ld09, so a program can be
+split into modules, each compiled and assembled on its own and all linked
+together. The **main module** is the one with statements: the start-up code
+calls its `PLM_MAIN`. The others hold declarations and procedures. Modules
+call each other's `PUBLIC` procedures through `EXTERNAL` declarations:
 
 ```
 /* main.plm */                                  /* util.plm */
@@ -283,19 +305,19 @@ END MAIN;                                           RETURN A;
 ```
 
 ```
-plmc09 --obj -o main.asm main.plm
-plmc09 --obj -o util.asm util.plm
-lwasm -9 -f obj -I runtime -I runtime/sim -o main.o main.asm
-lwasm -9 -f obj -o util.o util.asm
-lwlink -f srec -s runtime/plm09.link -o demo.s19 main.o util.o
+plmc09 -o main.s main.plm
+plmc09 -o util.s util.plm
+as09 -o main.o main.s
+as09 -o util.o util.s
+ld09 -T0100 -Lruntime -Lruntime/sim -o demo.out -Cplm main.o util.o -lhooks -lplm
+objcopy09 -O srec demo.out demo.s19
 sim6809 demo.s19                                # prints 21
 ```
 
-`runtime/plm09.link` loads the program at `$0100` and starts it at
-`RT_START`; copy it and change the `load` line for another address. Not
-available with `--obj`: `--org`, `--vectors`, `--os9`, `MEMORY` and
-`INITIAL ... AT`; the PLUS/CARRY flags are kept per module. `contrib/obj` has
-a complete example with a Makefile.
+Only the main module may have INTERRUPT procedures, `--vectors` or `INITIAL
+... AT` a fixed address (which its `PLM_MAIN` stores at start-up); the
+PLUS/CARRY flags are kept per module. OS-9 modules (`--os9`) are single
+modules. `contrib/obj` has a complete example with a Makefile.
 
 ## Color Computer
 
@@ -303,8 +325,10 @@ The `runtime/coco/` hooks call the Color BASIC ROM, so programs run under
 Color BASIC, Extended BASIC or Disk BASIC on a CoCo 1, 2 or 3:
 
 ```
-build/plmc09 --org 3000H -o hello.asm hello.plm
-lwasm -9 -f decb -I runtime -I runtime/coco -o HELLO.BIN hello.asm
+build/plmc09 -o hello.s hello.plm
+as09 -o hello.o hello.s
+ld09 -T3000 -Lruntime -Lruntime/coco -o hello.out -Cplm hello.o -lhooks -lplm
+objcopy09 -O decb hello.out HELLO.BIN
 ```
 
 Then, on the CoCo:
@@ -314,15 +338,15 @@ CLEAR 200,&H2FFF
 LOADM"HELLO":EXEC
 ```
 
-- **Load address:** use `--org`. The default `$0100` would overwrite BASIC's RAM interrupt vectors at `$0100`–`$0111`. `CLEAR 200,&H2FFF` keeps BASIC out of memory from `$3000` up. Never use `--vectors` here, because `$FFFE` is in ROM.
+- **Load address:** link with `-T`. ld09's default, 0, and the usual `$0100` would overwrite BASIC's RAM interrupt vectors at `$0100`–`$0111`. `CLEAR 200,&H2FFF` keeps BASIC out of memory from `$3000` up. Never use `--vectors` here, because `$FFFE` is in ROM.
 - **Stack and exit:** the program runs on BASIC's stack. It returns to BASIC when it ends, on `HALT`, or when it calls `EXIT`, and BASIC discards the exit status.
 - **Output:** `PUTCH` and `PUTDEC` print through the ROM's CHROUT routine. Color BASIC ignores LF, so `PUTCH(10)` is sent as CR, the CoCo's newline. That way programs written for the simulator print correctly. Lower-case letters show as inverse video on a CoCo 1/2.
 - **Input:** `GETCH` waits for a key through the ROM's POLCAT routine. ENTER gives 13.
 - **Clearing the screen:** `CLS` (`CLS: PROCEDURE EXTERNAL; END CLS;`) calls the ROM's clear-screen routine.
-- **Object files:** `--obj` programs (see [Object files](#object-files)) are linked into a `.BIN` with `lwlink -f decb -s runtime/coco/plm09.link -o DEMO.BIN main.o util.o`. The script loads the code at `$0E00`, where Disk BASIC's default graphics pages start (the BASIC program starts at `$2600`), so the program must not use PMODE graphics, and its code and variables must end below `$2600`. List the main module first.
+- **Low memory:** a program linked at `$0E00` (`-T0E00`) sits where Disk BASIC's default graphics pages start (the BASIC program starts at `$2600`), so it must not use PMODE graphics, and its code and variables must end below `$2600`.
 
 **Testing**
-- `make coco-test` runs the CoCo hooks in `sim6809` with a stand-in for the ROM (`tests/coco/fakerom.asm`). The stand-in also checks that the program returns to BASIC with the stack intact. One test (`tests/coco/obj`) is an `--obj` program linked with `runtime/coco/plm09.link`; `make xroar-test` also runs it on the emulated CoCo, as a `.BIN` written by `lwlink -f decb`.
+- `make coco-test` runs the CoCo hooks in `sim6809` with a stand-in for the ROM (`tests/coco/fakerom.asm`). The stand-in also checks that the program returns to BASIC with the stack intact. One test (`tests/coco/obj`) is a program of two modules linked at `$0E00`; `make xroar-test` also runs it on the emulated CoCo, as a `.BIN` written by `objcopy09 -O decb`.
 - `make xroar-test` runs the same programs on an emulated CoCo 2 with Disk Extended Color BASIC 1.1. It writes each program to a disk image with toolshed's `decb`, has XRoar type `LOADM"T":EXEC`, and compares the text screen with `tests/coco/*.screen`. It is skipped when XRoar, `decb` or the ROMs are missing.
 
 ## OS-9
@@ -335,6 +359,8 @@ lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
 * **Running it:** copy `sum` to `CMDS` on an OS-9 disk (with toolshed:
   `os9 copy sum disk.dsk,CMDS/sum` and `os9 attr -e -pe disk.dsk,CMDS/sum`)
   and run it from the shell. `sim6809 --os9 sum` runs it without OS-9.
+* **lwasm, still:** OS-9 modules are the one output still written for lwasm,
+  with the runtime and the `runtime/os9` hooks assembled into the module.
 * **What `--os9` produces:**
   * The module is position-independent (`LBSR`/`LBRA` instead of
     `JSR`/`JMP`) and reentrant.
@@ -348,22 +374,25 @@ lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
 ## FLEX
 
 ```
-build/plmc09 -o sum.asm sum.plm
-lwasm -9 -f srec -I runtime -I runtime/flex -o sum.s19 sum.asm
-srec2flex sum.s19 SUM.CMD
+build/plmc09 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -T0100 -Lruntime -Lruntime/flex -o sum.out -Cplm sum.o -lhooks -lplm
+objcopy09 -O flex sum.out SUM.CMD
 ```
 
 * **Running it:** copy `SUM.CMD` to a FLEX disk and type `SUM`. `sim6809 --flex SUM.CMD` runs it in the simulator, which emulates FLEX's DOS entry points.
 * **Any FLEX 9 system:** the hooks only use FLEX's jump table at `$CD00` (PUTCHR, PCRLF, GETCHR, OUTDEC, WARMS). The program returns to FLEX when it ends.
-* **Machine-dependent values:** the stack top (`RT_STACKTOP`, default `$C700`, the top of FLEX's utility command area) and the clock for `TIME` (`RT_CYCLES100`, 1 MHz) can be set with lwasm's `-D`.
-* **`srec2flex`** (from sim6809) converts lwasm's S-records to a FLEX binary (`.CMD`), using the S9 entry address as the transfer address.
+* **Machine-dependent values:** the stack top (`RT_STACKTOP`, `$C700`, the top of FLEX's utility command area) and the clock for `TIME` (`RT_CYCLES100`, 1 MHz) are in `runtime/flex/hooks.s`; for others, link an edited copy in place of `-lhooks`.
+* **`objcopy09 -O flex`** writes a FLEX binary (`.CMD`), with the program's entry point as the transfer address.
 * **Tested on real FLEX:** the `dragonflex` suite runs the test programs on Compusense FLEX for the Dragon 64 under XRoar (`$FLEX_DISK`, default `~/coco/flex/FLEX_1.3.2.VDK`).
 
 ## Simon6809
 
 ```
-build/plmc09 --org 0400H -o sum.asm sum.plm
-lwasm -9 -f srec -I runtime -I runtime/simon6809 -o sum.s19 sum.asm
+build/plmc09 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -T0400 -Lruntime -Lruntime/simon6809 -o sum.out -Cplm sum.o -lhooks -lplm
+objcopy09 -O srec sum.out sum.s19
 ```
 
 * **Running it:** send the S1/S9 lines of `sum.s19` at the BUGGY monitor's prompt and type `G400`. The program returns to the monitor (with `SWI`), which shows the registers, B being the exit status.
@@ -373,8 +402,10 @@ lwasm -9 -f srec -I runtime -I runtime/simon6809 -o sum.s19 sum.asm
 ## 6809 Microprocessor Kit
 
 ```
-build/plmc09 --org 0200H -o sum.asm sum.plm
-lwasm -9 -f srec -I runtime -I runtime/kswichit -o sum.s19 sum.asm
+build/plmc09 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -T0200 -Lruntime -Lruntime/kswichit -o sum.out -Cplm sum.o -lhooks -lplm
+objcopy09 -O srec sum.out sum.s19
 ```
 
 * **Running it:** press LOAD, send `sum.s19` over the serial port (19200 8N1, 1 ms character delay), then GO (from `$0200`). The program returns to the monitor with `SWI`.
@@ -384,8 +415,10 @@ lwasm -9 -f srec -I runtime -I runtime/kswichit -o sum.s19 sum.asm
 ## Grant Searle's 6809 SBC
 
 ```
-build/plmc09 --org 1000H -o sum.asm sum.plm
-lwasm -9 -f srec -I runtime -I runtime/searle6809 -o sum.s19 sum.asm
+build/plmc09 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -T1000 -Lruntime -Lruntime/searle6809 -o sum.out -Cplm sum.o -lhooks -lplm
+objcopy09 -O srec sum.out sum.s19
 ```
 
 * **Running it** with Jeff Tranter's combined ROM: type `L` at ASSIST09's `>` prompt, send `sum.s19`'s S1/S9 lines, then `C 1000` (call; the program returns with RTS, and ASSIST09 shows the registers, B being the exit status). With Grant Searle's BASIC ROM: get the program into RAM, then `CLEAR 200,&HFFF` and `EXEC &H1000`.
@@ -394,9 +427,10 @@ lwasm -9 -f srec -I runtime -I runtime/searle6809 -o sum.s19 sum.asm
 
 ## Generated code
 
-- **Memory layout:** the code starts at `--org`. It begins with `RT_START`, which sets up the stack and DP=0, then calls the main program (`PLM_MAIN`). The procedures, the runtime and the hooks follow, and the variables come last (`RMB`, so they add nothing to the load file).
+- **Memory layout:** ld09 puts the code at `-T`'s address, starting with `RT_START` (`crtplm.o`), which sets up the stack and DP=0, then calls the main program (`PLM_MAIN`). The modules' code, the runtime and the hooks follow, then each module's variables, in declaration order (objcopy09 writes those without initial values as zeros). `MEMORY` starts after them (ld09's `__end`).
+- **Sections:** plmc09 puts code, DATA and constant lists in `.TEXT` and the variables in `.DATA` (one section, so that an `AT` alias may span several), and IMPORTs what other modules define (the runtime, the hooks, EXTERNAL procedures).
 - **Registers:** BYTE values are computed in B and ADDRESS values in D.
-- **Multiply and divide:** BYTE×BYTE uses the `MUL` instruction directly. Other multiplications and all divisions call `RT_MUL16` and `RT_DIV16` in `runtime/plm_rt.asm`.
+- **Multiply and divide:** BYTE×BYTE uses the `MUL` instruction directly. Other multiplications and all divisions call `RT_MUL16` and `RT_DIV16` in the runtime library.
 - **Source comments:** each statement is preceded by its source line as a comment.
 - **Label names:** PL/M names can't contain `_`, so these prefixes never clash with your names.
 
@@ -450,7 +484,7 @@ It implements the full MC6809 instruction set, IRQ/FIRQ/NMI (level-triggered IRQ
 | `lex`, `parse` | `--tokens` and `--ast` output against golden files |
 | `err` | each program must fail to compile with the expected message |
 | `run` | compile, assemble, run, and compare output and exit status |
-| `obj` | programs of several modules, built with `--obj`, `lwasm -f obj` and `lwlink`, run in sim6809 |
+| `obj` | programs of several modules, each compiled and assembled, linked by ld09, run in sim6809 |
 | `coco` | the CoCo hooks in `sim6809` against a stand-in ROM |
 | `os9` | the run programs and fuzz programs as OS-9 modules in `sim6809 --os9`, at two load addresses |
 | `nitros9` | the run programs on NitrOS-9 Level 2 booted under XRoar (skipped without XRoar, toolshed, `$NITROS9_DISK` and `$COCO3_ROM`) |

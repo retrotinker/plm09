@@ -1,4 +1,4 @@
-.TH PLMC09 1 2026-10-26 plm09 "plm09 Manual"
+.TH PLMC09 1 2026-12-03 plm09 "plm09 Manual"
 .SH NAME
 plmc09 \- PL/M-80 compiler for the Motorola 6809
 .SH SYNOPSIS
@@ -7,16 +7,7 @@ plmc09 \- PL/M-80 compiler for the Motorola 6809
 .IR file ]
 .RB [ \-I
 .IR dir ]
-.RB [ \-\-org
-.IR addr ]
 .RB [ \-\-vectors ]
-.I file.plm
-.br
-.B plmc09 \-\-obj
-.RB [ \-o
-.IR file ]
-.RB [ \-I
-.IR dir ]
 .I file.plm
 .br
 .B plmc09 \-\-os9
@@ -35,8 +26,16 @@ plmc09 \- PL/M-80 compiler for the Motorola 6809
 .I file.plm
 .SH DESCRIPTION
 .B plmc09
-compiles a PL/M-80 program into 6809 assembly language for
-.BR lwasm (1).
+compiles a PL/M-80 program, or one module of a program, into 6809
+assembly language for bcc09's
+.BR as09 (1),
+which assembles it into an object file for the linker
+.BR ld09 (1).
+OS-9 modules
+.RB ( \-\-os9 )
+are written for
+.BR lwasm (1)
+instead.
 It implements PL/M-80 as described in Intel's
 .I PL/M-80 Programming Manual
 (9800268B): BYTE and ADDRESS variables, arrays, structures, BASED
@@ -56,11 +55,17 @@ The file is looked for in the including file's directory, then in the
 .B \-I
 directories, as written and in lower case.
 .PP
-The output does not depend on the machine it will run on.
-Everything machine-specific is in a hooks file,
-.IR plm_hooks.asm ,
-which lwasm finds through its include path, together with the startup
-code and runtime routines, in
+The output does not depend on the machine it will run on, nor on the
+address it is loaded at: ld09 places it
+.RB ( \-T ).
+ld09 links it with the start-up code
+.IR crtplm.o ,
+the runtime library
+.I libplm.a
+(only the routines the program uses) and a hooks library,
+.IR libhooks.a ,
+which holds everything machine-specific.
+They are in
 .\" installed-paths
 .\" .IR @RUNTIME@ .
 .\" source-paths
@@ -71,17 +76,21 @@ directory of the plm09 source tree, installed in
 .RI ( /usr/local/share/plm09/runtime
 by default).
 .\" /source-paths
-To assemble the output:
+To assemble and link the output:
 .PP
 .RS
 .EX
-lwasm \-9 \-f srec \-I runtime \-I runtime/\fItarget\fP \-o prog.s19 prog.asm
+as09 \-o prog.o prog.s
+ld09 \-T0100 \-Lruntime \-Lruntime/\fItarget\fP \-o prog.out \-Cplm prog.o \-lhooks \-lplm
+objcopy09 \-O srec prog.out prog.s19
 .EE
 .RE
 .PP
 where
 .I target
-is one of the hooks directories:
+is one of the hooks directories (ld09 takes
+.BR \-L 's
+directory attached):
 .TP
 .B sim
 the
@@ -90,41 +99,53 @@ simulator
 .TP
 .B coco
 the Tandy Color Computer under Color BASIC
-.RB ( "\-\-org 3000H" ,
-.B "lwasm \-f decb"
+.RB ( \-T3000 ,
+and
+.B "objcopy09 \-O decb"
 for a .BIN file)
 .TP
-.B os9
-OS-9 and NitrOS-9 program modules (with
-.BR \-\-os9 ,
-and
-.BR "lwasm \-f os9" )
-.TP
 .B flex
-FLEX 9 commands (convert the S-records with
-.BR srec2flex (1))
+FLEX 9 commands
+.RB ( "objcopy09 \-O flex" )
 .TP
 .B simon6809
 the Simon6809 board, under its BUGGY monitor
-.RB ( "\-\-org 0400H" )
+.RB ( \-T0400 )
 .TP
 .B kswichit
 Wichit Sirichote's 6809 Microprocessor Kit
-.RB ( "\-\-org 0200H" )
+.RB ( \-T0200 )
 .TP
 .B searle6809
 Grant Searle's 6809 SBC, under ASSIST09 or BASIC
-.RB ( "\-\-org 1000H" )
+.RB ( \-T1000 )
 .TP
 .B example
-a template for a board with an MC6850 ACIA
+a template for a board with an MC6850 ACIA: assemble a copy of its
+.I hooks.s
+and link it in place of
+.B \-lhooks
 .PP
-Always pass
-.B \-9
-to lwasm, which otherwise accepts Hitachi 6309 instructions.
+A program of several modules is linked from all their objects.
+The module with statements is the main module, whose
+.I PLM_MAIN
+the start-up code calls; the others hold declarations and procedures.
+Modules call each other's PUBLIC procedures through EXTERNAL declarations.
+.PP
+An OS-9 module, compiled with
+.BR \-\-os9 ,
+is assembled by lwasm with the
+.I os9
+hooks:
+.PP
+.RS
+.EX
+lwasm \-9 \-f os9 \-I runtime \-I runtime/os9 \-o prog prog.asm
+.EE
+.RE
 .SH OPTIONS
 Numbers may be written in PL/M style
-.RB ( 2000H ),
+.RB ( 100H ),
 with
 .B $
 or
@@ -144,29 +165,15 @@ files in
 after the directory of the including file.
 May be given more than once.
 .TP
-.BI \-\-org " addr"
-Load and start address of the program (default $0100).
-.TP
 .B \-\-vectors
-Also emit the 6809 reset vector at $FFFE, and the IRQ, FIRQ and NMI
-vectors of any INTERRUPT procedures, for programs that run from ROM.
-.TP
-.B \-\-obj
-Write a module for
-.BR "lwasm \-f obj" ,
-to be linked with other modules by
-.BR lwlink (1)
-using
-.IR runtime/plm09.link .
-The module with statements is the main module: it holds the startup
-code, runtime and hooks for all of them.
-The others hold declarations only.
-Modules call each other's PUBLIC procedures through EXTERNAL declarations.
-Can't be combined with
-.BR \-\-org ,
-.B \-\-vectors
-or
-.BR \-\-os9 .
+Also emit the 6809's vector table, $FFF0 to $FFFF: the reset vector, and
+the IRQ, FIRQ and NMI vectors of any INTERRUPT procedures (0 for the
+others), for programs that run from ROM or straight from reset.
+Only for the main module.
+The table is in segment 15; link with the script
+.I runtime/vectors.ld
+.RB ( \-Sruntime/vectors.ld ),
+which puts it at $FFF0 and has ld09 write S-records itself.
 .TP
 .B \-\-os9
 Generate a position-independent, reentrant OS-9 program module.
@@ -215,13 +222,25 @@ An error in the program, or a file that couldn't be read or written.
 .TP
 .B 2
 A usage error.
+.PP
+Before 0.7.0, plmc09 wrote lwasm source for every target and had the
+options
+.B \-\-org
+(now ld09's
+.BR \-T )
+and
+.B \-\-obj
+(now every output is an object); it rejects them with a message saying
+so.
 .SH EXAMPLES
-Compile, assemble and run a program in the simulator:
+Compile, assemble, link and run a program in the simulator:
 .PP
 .RS
 .EX
-plmc09 \-o sum.asm sum.plm
-lwasm \-9 \-f srec \-I runtime \-I runtime/sim \-o sum.s19 sum.asm
+plmc09 \-o sum.s sum.plm
+as09 \-o sum.o sum.s
+ld09 \-T0100 \-Lruntime \-Lruntime/sim \-o sum.out \-Cplm sum.o \-lhooks \-lplm
+objcopy09 \-O srec sum.out sum.s19
 sim6809 sum.s19
 .EE
 .RE
@@ -236,23 +255,36 @@ lwasm \-9 \-f os9 \-I runtime \-I runtime/os9 \-o sum sum.asm
 .RE
 .PP
 Build a program from two modules, main.plm (with the statements) and
-util.plm, as object files:
+util.plm:
 .PP
 .RS
 .EX
-plmc09 \-\-obj \-o main.asm main.plm
-plmc09 \-\-obj \-o util.asm util.plm
-lwasm \-9 \-f obj \-I runtime \-I runtime/sim \-o main.o main.asm
-lwasm \-9 \-f obj \-o util.o util.asm
-lwlink \-f srec \-s runtime/plm09.link \-o demo.s19 main.o util.o
+plmc09 \-o main.s main.plm
+plmc09 \-o util.s util.plm
+as09 \-o main.o main.s
+as09 \-o util.o util.s
+ld09 \-T0100 \-Lruntime \-Lruntime/sim \-o demo.out \-Cplm main.o util.o \-lhooks \-lplm
+objcopy09 \-O srec demo.out demo.s19
 sim6809 demo.s19
 .EE
 .RE
+.PP
+A CoCo program, loaded at $3000, as a .BIN file for LOADM:
+.PP
+.RS
+.EX
+plmc09 \-o hello.s hello.plm
+as09 \-o hello.o hello.s
+ld09 \-T3000 \-Lruntime \-Lruntime/coco \-o hello.out \-Cplm hello.o \-lhooks \-lplm
+objcopy09 \-O decb hello.out HELLO.BIN
+.EE
+.RE
 .SH SEE ALSO
+.BR as09 (1),
+.BR ld09 (1),
+.BR objcopy09 (1),
 .BR sim6809 (1),
-.BR srec2flex (1),
-.BR lwasm (1),
-.BR lwlink (1)
+.BR lwasm (1)
 .PP
 The plmc09 manual,
 .I docs/plmc09.pdf
