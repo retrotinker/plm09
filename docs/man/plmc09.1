@@ -1,8 +1,8 @@
-.TH PLMC 1 2026-10-26 plm09 "plm09 Manual"
+.TH PLMC09 1 2026-10-26 plm09 "plm09 Manual"
 .SH NAME
-plmc \- PL/M-80 compiler for the Motorola 6809
+plmc09 \- PL/M-80 compiler for the Motorola 6809
 .SH SYNOPSIS
-.B plmc
+.B plmc09
 .RB [ \-o
 .IR file ]
 .RB [ \-I
@@ -12,14 +12,14 @@ plmc \- PL/M-80 compiler for the Motorola 6809
 .RB [ \-\-vectors ]
 .I file.plm
 .br
-.B plmc \-\-obj
+.B plmc09 \-\-obj
 .RB [ \-o
 .IR file ]
 .RB [ \-I
 .IR dir ]
 .I file.plm
 .br
-.B plmc \-\-os9
+.B plmc09 \-\-os9
 .RB [ \-o
 .IR file ]
 .RB [ \-\-stack
@@ -30,11 +30,11 @@ plmc \- PL/M-80 compiler for the Motorola 6809
 .IR n ]
 .I file.plm
 .br
-.B plmc
+.B plmc09
 .BR \-\-tokens | \-\-ast
 .I file.plm
 .SH DESCRIPTION
-.B plmc
+.B plmc09
 compiles a PL/M-80 program into 6809 assembly language for
 .BR lwasm (1).
 It implements PL/M-80 as described in Intel's
@@ -220,7 +220,7 @@ Compile, assemble and run a program in the simulator:
 .PP
 .RS
 .EX
-plmc \-o sum.asm sum.plm
+plmc09 \-o sum.asm sum.plm
 lwasm \-9 \-f srec \-I runtime \-I runtime/sim \-o sum.s19 sum.asm
 sim6809 sum.s19
 .EE
@@ -230,7 +230,7 @@ Build an OS-9 module:
 .PP
 .RS
 .EX
-plmc \-\-os9 \-\-name sum \-o sum.asm sum.plm
+plmc09 \-\-os9 \-\-name sum \-o sum.asm sum.plm
 lwasm \-9 \-f os9 \-I runtime \-I runtime/os9 \-o sum sum.asm
 .EE
 .RE
@@ -240,8 +240,8 @@ util.plm, as object files:
 .PP
 .RS
 .EX
-plmc \-\-obj \-o main.asm main.plm
-plmc \-\-obj \-o util.asm util.plm
+plmc09 \-\-obj \-o main.asm main.plm
+plmc09 \-\-obj \-o util.asm util.plm
 lwasm \-9 \-f obj \-I runtime \-I runtime/sim \-o main.o main.asm
 lwasm \-9 \-f obj \-o util.o util.asm
 lwlink \-f srec \-s runtime/plm09.link \-o demo.s19 main.o util.o
@@ -254,7 +254,7 @@ sim6809 demo.s19
 .BR lwasm (1),
 .BR lwlink (1)
 .PP
-The plmc manual,
-.I docs/plmc.pdf
+The plmc09 manual,
+.I docs/plmc09.pdf
 in the plm09 source tree, describes the language, the hooks and the
 generated code in detail.

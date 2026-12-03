@@ -2,7 +2,7 @@
 ; kswichit.net/6809/6809.htm) with its monitor (version 3 or later).
 ;
 ; Build and run:
-;     plmc --org 0200H -o prog.asm prog.plm
+;     plmc09 --org 0200H -o prog.asm prog.plm
 ;     lwasm -9 -f srec -I runtime -I runtime/kswichit -o prog.s19 prog.asm
 ;     (press LOAD on the kit and send prog.s19 over the serial port, 19200
 ;     bit/s 8N1 with a 1 ms delay after each character; then GO runs it
@@ -20,7 +20,7 @@
 ; the monitor's routines, whose addresses change from one monitor version
 ; to the next.
 ;
-; Hook ABI: see the plmc manual.  Arguments arrive as 16-bit words, the last
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the last
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 

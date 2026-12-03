@@ -2,7 +2,7 @@
 ;
 ; Build and run (the program must not load below $0E00: $0100-$0111 holds
 ; BASIC's RAM interrupt vectors):
-;     plmc --org 3000H -o prog.asm prog.plm
+;     plmc09 --org 3000H -o prog.asm prog.plm
 ;     lwasm -9 -f decb -I runtime -I runtime/coco -o PROG.BIN prog.asm
 ;     CLEAR 200,&H2FFF : LOADM"PROG" : EXEC
 ;

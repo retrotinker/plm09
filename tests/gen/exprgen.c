@@ -25,14 +25,14 @@
  *   IF tests bit 0; ADDRESS -> BYTE assignment keeps the low byte.
  *   HIGH, LOW: BYTE (HIGH of a BYTE is 0); DOUBLE: ADDRESS;
  *   SHL, SHR: the pattern's type; ROL, ROR: BYTE; the count is converted
- *   to BYTE, and a count of 0 leaves the pattern alone (plmc's choice).
+ *   to BYTE, and a count of 0 leaves the pattern alone (plmc09's choice).
  * Expressions that would divide by zero are regenerated.
  *
  * Carry statements test the PL/M-80 "flags" (PLUS, MINUS, SCL, SCR, DEC,
  * CARRY, ZERO, SIGN, PARITY): "RB = x + y;" sets a known carry and
  * result, then an expression of those over leaves is assigned and
  * printed.  The flags are those of the last + - PLUS MINUS SCL SCR DEC
- * executed (8 or 16 bits, as the operation), and plmc evaluates a right
+ * executed (8 or 16 bits, as the operation), and plmc09 evaluates a right
  * operand before the left one (and a count before its pattern), so the
  * model generates (and evaluates) them in that order.
  */
@@ -108,7 +108,7 @@ static Val leaf(char *buf)
 
 static Val expr(char *buf, int depth);
 
-/* The flags of PL/M-80 chapter 12 as plmc keeps them: the carry of the
+/* The flags of PL/M-80 chapter 12 as plmc09 keeps them: the carry of the
    last + - PLUS MINUS SCL SCR DEC executed, and its result (a BYTE result
    is kept twice, so ZERO, SIGN and PARITY read it as a 16-bit value). */
 static unsigned carry, result;
@@ -182,7 +182,7 @@ static Val byte_operand(char *buf, int depth)
 }
 
 /* an expression of + - PLUS MINUS SCL SCR DEC and the flag procedures over
-   leaves, generated (and so evaluated by the model) in the order plmc
+   leaves, generated (and so evaluated by the model) in the order plmc09
    evaluates it: a right operand before the left, a count before its
    pattern */
 static Val carry_expr(char *buf, int depth)

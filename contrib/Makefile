@@ -17,7 +17,7 @@ $(error unknown TARGET: $(TARGET))
 endif
 
 PLM09_SHARE = /usr/share/plm09
-PLMC ?= plmc
+PLMC ?= plmc09
 SIM6809 ?= sim6809
 LWASM ?= lwasm -9
 

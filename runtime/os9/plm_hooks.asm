@@ -1,7 +1,7 @@
 ; plm09 hooks for OS-9 / NitrOS-9 (Level 1 and Level 2) program modules.
 ;
 ; Build and run:
-;     plmc --os9 -o prog.asm prog.plm
+;     plmc09 --os9 -o prog.asm prog.plm
 ;     lwasm -9 -f os9 -I runtime -I runtime/os9 -o prog prog.asm
 ;     (copy prog to CMDS on an OS-9 disk, or run it with sim6809 --os9 prog)
 ;
@@ -10,7 +10,7 @@
 ; OS-9 points at the process's data area and which must be preserved.  RMB
 ; here reserves space in that data area, not in the module.
 ;
-; Hook ABI: see the plmc manual.  Arguments arrive as 16-bit words, the last
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the last
 ; one also in D; BYTE results in B, ADDRESS results in D.  In OS-9 mode a
 ; hook may change any register except S and U.
 ;

@@ -1,4 +1,4 @@
-/* plmc symbol table: nested scopes */
+/* plmc09 symbol table: nested scopes */
 #ifndef SYMTAB_H
 #define SYMTAB_H
 

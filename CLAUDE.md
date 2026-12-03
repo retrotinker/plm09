@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-plm09 is a Linux compiler (`plmc`, written in C11) for a minimal "tiny core" subset of PL/M. It emits 6809 assembly for the lwasm assembler (lwtools 4.24). The target is a bare, generic 6809: all I/O goes through hook routines the user supplies. The headless 6809 simulator `sim6809` (with `srec2flex`) runs the generated code in the automated tests. It is a separate project, https://github.com/retrotinker/sim6809 (local clone `~/claude/sim6809`, with its own CLAUDE.md), and changes to the simulator go there. XRoar runs the xroar, dragonflex and nitros9 suites; it and MAME are also available for manual spot checks.
+plm09 is a Linux compiler (`plmc09`, written in C11) for a minimal "tiny core" subset of PL/M. It emits 6809 assembly for the lwasm assembler (lwtools 4.24). The target is a bare, generic 6809: all I/O goes through hook routines the user supplies. The headless 6809 simulator `sim6809` (with `srec2flex`) runs the generated code in the automated tests. It is a separate project, https://github.com/retrotinker/sim6809 (local clone `~/claude/sim6809`, with its own CLAUDE.md), and changes to the simulator go there. XRoar runs the xroar, dragonflex and nitros9 suites; it and MAME are also available for manual spot checks.
 
 **Status:** milestones M0–M10 from `docs/DESIGN.md` are all done: the full tiny-core language compiles and runs. `contrib/` has example programs built against an installed plm09 (`make -C contrib [TARGET=os9]`).
 
@@ -12,8 +12,8 @@ Requirements: gcc, make, lwasm/lwtools and `sim6809`/`srec2flex` on PATH (or `ma
 
 ## Commands
 
-- `make` builds `build/plmc` with `-std=c11 -Wall -Wextra -Werror`. Warnings are errors (`WERROR ?= -Werror`; `CFLAGS`/`LDFLAGS` are only `-O2 -g`/empty, so rpmbuild's flags can replace them without losing the warnings).
-- `make install` copies `plmc` to `$(DESTDIR)$(BINDIR)` (`BINDIR ?= $(PREFIX)/bin`, `PREFIX ?= /usr/local`), and the man page `docs/man/plmc.1` to `$(DESTDIR)$(MANDIR)/man1` (`MANDIR ?= $(PREFIX)/share/man`); it also copies `runtime/` to `$(DATADIR)/plm09/runtime`. Test it with `DESTDIR=/tmp/...`, never into system paths.
+- `make` builds `build/plmc09` with `-std=c11 -Wall -Wextra -Werror`. Warnings are errors (`WERROR ?= -Werror`; `CFLAGS`/`LDFLAGS` are only `-O2 -g`/empty, so rpmbuild's flags can replace them without losing the warnings).
+- `make install` copies `plmc09` to `$(DESTDIR)$(BINDIR)` (`BINDIR ?= $(PREFIX)/bin`, `PREFIX ?= /usr/local`), and the man page `docs/man/plmc09.1` to `$(DESTDIR)$(MANDIR)/man1` (`MANDIR ?= $(PREFIX)/share/man`); it also copies `runtime/` to `$(DATADIR)/plm09/runtime`. Test it with `DESTDIR=/tmp/...`, never into system paths.
 - `make rpm` / `make srpm` build `plm09.spec` from `git archive v$(VERSION)` (the release tag, matching the spec's `Source0` on GitHub; HEAD until the version is tagged, so commit first; after tagging, only spec changes reach the RPM, as Release bumps) into `build/rpm`; check with `rpmlint` and `mock -r fedora-44-x86_64`. `VERSION` in the Makefile (`PLM09_VERSION`, printed by `--version`) must match the spec's `Version`; bump both and add a `%changelog` entry together. The spec's `%check` runs only the suites needing no external images; it `BuildRequires: sim6809`, so a mock build needs the sim6809 RPM (`mock --addrepo` a local repo made with `createrepo_c`, or the GitHub release's RPM).
 - The RPM's docs say `-I /usr/share/plm09/runtime ...`: `make rpm` generates `SOURCES/plm09-$(VERSION)-datadir.patch` with `tools/rpmdocs.py`, which rewrites every `-I runtime` and `runtime/...` path in the files listed in `RPMDOCS` (Makefile) and swaps each `<!-- source-paths -->` block (`.\" source-paths` in man pages) for the `installed-paths` comment block before it, with `@RUNTIME@` filled in. It fails if a listed file doesn't change, so add a file to `RPMDOCS` only if it has runtime paths, and wrap any sentence that is only true in the source tree ("in place of `-I runtime`") in such a block. The spec rebuilds the PDFs from the patched Markdown; bump `Release` and `%changelog` for packaging-only changes.
 - `make test` runs every suite in this order: rt, man, lex, parse, err, run, obj, coco, xroar, os9, nitros9, flex, dragonflex, simon6809, kswichit, searle6809, fuzz.
@@ -21,19 +21,19 @@ Requirements: gcc, make, lwasm/lwtools and `sim6809`/`srec2flex` on PATH (or `ma
 - `make run F=prog.plm` compiles, assembles and simulates one program, then prints its output.
 - `make clean` removes `build/`.
 - GitHub Actions CI (`.github/workflows/ci.yml`) runs `make test` with gcc and clang in a `fedora:44` container on every PR and push to master, with sim6809 built from retrotinker/sim6809's master and put on PATH; the suites needing XRoar, ROMs or disk images skip themselves there. Failing runs upload `build/tests/`. Changing workflow files needs the gh token's `workflow` scope.
-- `make docs` rebuilds `docs/plmc.pdf` from its Markdown source with pandoc + xelatex (`docs/tex/footnotehyper.sty` stands in for a package this TeX installation lacks). See the documentation rule below.
+- `make docs` rebuilds `docs/plmc09.pdf` from its Markdown source with pandoc + xelatex (`docs/tex/footnotehyper.sty` stands in for a package this TeX installation lacks). See the documentation rule below.
 
 The suites are run by `tests/run_tests.sh <suite>`. On a mismatch it prints a diff and leaves `*.diff` files and every intermediate (`.asm`, `.lst`, `.s19`, stdout, stderr) in `build/tests/`. There is no single-test switch. To repeat one test by hand, use the same commands the runner uses:
 ```
-build/plmc t.plm -o build/t.asm
+build/plmc09 t.plm -o build/t.asm
 lwasm -9 -f srec -I runtime -I runtime/sim --list=build/t.lst -o build/t.s19 build/t.asm
 sim6809 build/t.s19 </dev/null; echo rc=$?
 ```
 
 **Test file conventions:**
 - **rt:** `tests/rt/X.asm` + `X.out`: the runtime (`plm_rt.asm`, crt0 and the sim hooks) called from assembly, with `tests/rt/harness.inc`'s check macros (a copy of sim6809's). Assembled with `-I runtime -I runtime/sim`; the expected output is stdout followed by a last line `rc=N`.
-- **man:** `docs/man/plmc.1` must format with no output from `groff -man -ww -z`, and every option `--help` lists (lines starting with spaces and `-`) must appear in the page as a whole word, written with `\-`.
-- **lex / parse:** `tests/lex/X.plm` + `.tok` and `tests/parse/X.plm` + `.ast`. These are golden files compared with `plmc --tokens` and `plmc --ast` output.
+- **man:** `docs/man/plmc09.1` must format with no output from `groff -man -ww -z`, and every option `--help` lists (lines starting with spaces and `-`) must appear in the page as a whole word, written with `\-`.
+- **lex / parse:** `tests/lex/X.plm` + `.tok` and `tests/parse/X.plm` + `.ast`. These are golden files compared with `plmc09 --tokens` and `plmc09 --ast` output.
 - **err:** `tests/err/X.plm` + `.err`. Compilation must fail, and its stderr must contain the first line of `.err`. An optional first line `/* PLMCARGS: ... */` passes compiler options, relative to the repository root (the suites' working directory), as in `include_dir`. INCLUDE fragments live in subdirectories (`tests/err/include/`, `tests/run/include/`), which the `*.plm` globs don't reach.
 - **run:** `tests/run/X.plm` + `.out`, plus optional `.rc` (expected exit status, default 0) and `.in` (fed to stdin). An optional first line `/* PLMCARGS: ... */` passes extra compiler options. The suite also checks that compiled code assembles with `runtime/example/` hooks.
 - **obj:** `tests/obj/NAME/` holds `main.plm` (the main module, with statements), other modules (`*.plm`) and `main.out` (+ `main.rc`, `main.in`). Every module is compiled with `--obj`, assembled with `lwasm -9 -f obj -I runtime -I runtime/sim`, and the objects linked with `lwlink -f srec -s runtime/plm09.link`, then run in sim6809.
@@ -61,12 +61,12 @@ sim6809 build/t.s19 </dev/null; echo rc=$?
 ## Documentation rule
 
 Every changed or added feature must update the matching files in `docs/`, in the same commit as the feature:
-- `docs/plmc.md`: compiler options, language, semantics, diagnostics, hooks, code generation
+- `docs/plmc09.md`: compiler options, language, semantics, diagnostics, hooks, code generation
 - `docs/DESIGN.md`: architecture, repository layout, test suites, milestones and differences from the plan
 - `README.md` as well, whenever anything users see changes
-- `docs/man/plmc.1` whenever plmc's options, exit statuses or usage change (the man suite checks every `--help` option appears)
+- `docs/man/plmc09.1` whenever plmc09's options, exit statuses or usage change (the man suite checks every `--help` option appears)
 
-Then run `make docs` and commit the regenerated `docs/plmc.pdf`. The manuals quote real output and messages, so take them from actual runs and check them against the code (for example `plmc --help`, and the `error_at`/`unsupported` strings in `src/`).
+Then run `make docs` and commit the regenerated `docs/plmc09.pdf`. The manuals quote real output and messages, so take them from actual runs and check them against the code (for example `plmc09 --help`, and the `error_at`/`unsupported` strings in `src/`).
 
 ## Architecture
 
@@ -88,7 +88,7 @@ The pipeline is `lexer.c` → `parser.c` (recursive descent, builds `ast.h` node
 - **Declaration order:** sema processes declarations in source order (declare before use). A procedure's name is visible inside its own body. The one exception: `check_block` predeclares the outer level's REENTRANT procedures (`Symbol.pending`), and `lookup()` lets only REENTRANT procedures see a pending one.
 - **Output of sema:** it gives every `Expr` a `type` (BYTE or ADDRESS), resolves `sym`, sets `Stmt.proc` for RETURN, and fills `sema_vars` (the data section) and `sema_procs` (the order procedures are emitted in). It also checks argument counts and typed/untyped procedure use, and builds a call graph that rejects any cycle through a procedure that isn't REENTRANT (`check_recursion`), because those use static storage as in classic PL/M-80.
 
-Debug output: `plmc --tokens` and `plmc --ast`.
+Debug output: `plmc09 --tokens` and `plmc09 --ast`.
 
 **Semantic rules that are easy to get wrong:**
 - All arithmetic and comparisons are unsigned.

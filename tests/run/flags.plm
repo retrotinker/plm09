@@ -1,5 +1,5 @@
 /* PL/M-80's flag built-ins (manual 12.3-12.5): SCL, SCR, DEC, CARRY, ZERO,
-   SIGN, PARITY.  plmc defines the flags as those of the last + - PLUS
+   SIGN, PARITY.  plmc09 defines the flags as those of the last + - PLUS
    MINUS SCL SCR or DEC executed.  Expected values in comments. */
 FLAGS: DO;
 PUTDEC: PROCEDURE (N) EXTERNAL; DECLARE N ADDRESS; END PUTDEC;

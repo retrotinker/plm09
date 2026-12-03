@@ -1,13 +1,13 @@
 # plm09: a minimal PL/M compiler for the 6809
 
-`plmc` compiles a small subset of PL/M-80 into 6809 assembly source for
+`plmc09` compiles a small subset of PL/M-80 into 6809 assembly source for
 [lwasm](http://www.lwtools.ca/) (lwtools 4.24). The output is not tied to any
 machine: all I/O goes through a small hooks file that you supply. The test
 suite runs the compiled programs in
 [sim6809](https://github.com/retrotinker/sim6809), a headless 6809 simulator
 that was part of this repository until version 0.5.0.
 
-Full manual: [docs/plmc.pdf](docs/plmc.pdf) (Markdown source next to it).
+Full manual: [docs/plmc09.pdf](docs/plmc09.pdf) (Markdown source next to it).
 
 ## Building
 
@@ -17,16 +17,16 @@ on PATH, or `make test SIM6809=... SREC2FLEX=...`), and its `xroar` suite uses X
 installed.
 
 ```
-make            # build/plmc
+make            # build/plmc09
 make test       # all test suites
-make install    # copy plmc to BINDIR (default /usr/local/bin), its man page
+make install    # copy plmc09 to BINDIR (default /usr/local/bin), its man page
                 # to MANDIR/man1 (default /usr/local/share/man) and the runtime
 ```
 
 `make install BINDIR=~/bin` installs elsewhere; `PREFIX` (BINDIR is
 `$(PREFIX)/bin`, MANDIR `$(PREFIX)/share/man`, DATADIR `$(PREFIX)/share`) and
-`DESTDIR` (for staged installs) work as usual. `plmc --version` prints its
-version (0.5.1), and `man plmc` gives a summary of its options.
+`DESTDIR` (for staged installs) work as usual. `plmc09 --version` prints its
+version (0.5.1), and `man plmc09` gives a summary of its options.
 
 <!-- installed-paths
 The runtime and hooks files are installed in `@RUNTIME@`, and the commands
@@ -34,7 +34,7 @@ in this document use that directory.
 -->
 <!-- source-paths -->
 The runtime and hooks files are installed in `DATADIR/plm09/runtime`, so an
-installed plmc's output is assembled with `-I
+installed plmc09's output is assembled with `-I
 /usr/local/share/plm09/runtime -I /usr/local/share/plm09/runtime/sim` in
 place of `-I runtime -I runtime/sim`.
 <!-- /source-paths -->
@@ -53,11 +53,11 @@ installed directory, `%{_datadir}/plm09/runtime`, and rebuilds the PDFs. Then:
 sudo dnf install build/rpm/RPMS/x86_64/plm09-0.5.1-*.x86_64.rpm
 ```
 
-It installs plmc in `/usr/bin`, its man page, and the runtime in
+It installs plmc09 in `/usr/bin`, its man page, and the runtime in
 `/usr/share/plm09/runtime`:
 
 ```
-plmc -o hello.asm hello.plm
+plmc09 -o hello.asm hello.plm
 lwasm -9 -f srec -I /usr/share/plm09/runtime -I /usr/share/plm09/runtime/sim -o hello.s19 hello.asm
 sim6809 hello.s19
 ```
@@ -82,7 +82,7 @@ END HELLO;
 ```
 
 ```
-build/plmc -o hello.asm hello.plm
+build/plmc09 -o hello.asm hello.plm
 lwasm -9 -f srec -I runtime -I runtime/sim -o hello.s19 hello.asm
 sim6809 hello.s19
 ```
@@ -93,7 +93,7 @@ For real hardware, replace `-I runtime/sim` with the directory that holds your
 own `plm_hooks.asm` (see [Hooks](#hooks)). You can also choose another output
 format, such as `-f decb` or `-f raw`.
 
-### plmc options
+### plmc09 options
 
 | Option | Meaning |
 |---|---|
@@ -164,7 +164,7 @@ The source is case-insensitive. `$` is ignored inside names and numbers
   - `LENGTH(BUF)` and `LAST(BUF)` give the number of elements and the highest subscript (BYTE if 255 or less, as in PL/M-80), and `SIZE(X)` the number of bytes.
 - **Built-ins:** all of PL/M-80's except `INPUT` and `OUTPUT`, as built-ins only where the name isn't declared:
   - `HIGH(W)`, `LOW(W)` and `DOUBLE(B)` convert between BYTE and ADDRESS; `SHL(P, N)`/`SHR(P, N)` shift a BYTE or ADDRESS, and `ROL(P, N)`/`ROR(P, N)` rotate a BYTE. They compile to inline code, so they work on every target.
-  - `CARRY`, `ZERO`, `SIGN` and `PARITY` read the flags of the last `+ - PLUS MINUS SCL SCR DEC` executed; `SCL`/`SCR` rotate through the carry, and `DEC(A + B)` adjusts a BCD addition. Unlike on the 8080, these flags are exact: plmc keeps them in memory.
+  - `CARRY`, `ZERO`, `SIGN` and `PARITY` read the flags of the last `+ - PLUS MINUS SCL SCR DEC` executed; `SCL`/`SCR` rotate through the carry, and `DEC(A + B)` adjusts a BCD addition. Unlike on the 8080, these flags are exact: plmc09 keeps them in memory.
   - `CALL MOVE(count, from, to)` copies bytes; `CALL TIME(n)` waits n × 100 µs, timed by the hooks' `RT_CYCLES100`.
   - `MEMORY` is the memory after the program (`--memory N` bytes under OS-9), and `STACKPTR` is the S register.
   - Arrays can't be parameters.
@@ -279,8 +279,8 @@ END MAIN;                                           RETURN A;
 ```
 
 ```
-plmc --obj -o main.asm main.plm
-plmc --obj -o util.asm util.plm
+plmc09 --obj -o main.asm main.plm
+plmc09 --obj -o util.asm util.plm
 lwasm -9 -f obj -I runtime -I runtime/sim -o main.o main.asm
 lwasm -9 -f obj -o util.o util.asm
 lwlink -f srec -s runtime/plm09.link -o demo.s19 main.o util.o
@@ -299,7 +299,7 @@ The `runtime/coco/` hooks call the Color BASIC ROM, so programs run under
 Color BASIC, Extended BASIC or Disk BASIC on a CoCo 1, 2 or 3:
 
 ```
-build/plmc --org 3000H -o hello.asm hello.plm
+build/plmc09 --org 3000H -o hello.asm hello.plm
 lwasm -9 -f decb -I runtime -I runtime/coco -o HELLO.BIN hello.asm
 ```
 
@@ -324,7 +324,7 @@ LOADM"HELLO":EXEC
 ## OS-9
 
 ```
-build/plmc --os9 --name sum -o sum.asm sum.plm
+build/plmc09 --os9 --name sum -o sum.asm sum.plm
 lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
 ```
 
@@ -344,7 +344,7 @@ lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
 ## FLEX
 
 ```
-build/plmc -o sum.asm sum.plm
+build/plmc09 -o sum.asm sum.plm
 lwasm -9 -f srec -I runtime -I runtime/flex -o sum.s19 sum.asm
 srec2flex sum.s19 SUM.CMD
 ```
@@ -358,7 +358,7 @@ srec2flex sum.s19 SUM.CMD
 ## Simon6809
 
 ```
-build/plmc --org 0400H -o sum.asm sum.plm
+build/plmc09 --org 0400H -o sum.asm sum.plm
 lwasm -9 -f srec -I runtime -I runtime/simon6809 -o sum.s19 sum.asm
 ```
 
@@ -369,7 +369,7 @@ lwasm -9 -f srec -I runtime -I runtime/simon6809 -o sum.s19 sum.asm
 ## 6809 Microprocessor Kit
 
 ```
-build/plmc --org 0200H -o sum.asm sum.plm
+build/plmc09 --org 0200H -o sum.asm sum.plm
 lwasm -9 -f srec -I runtime -I runtime/kswichit -o sum.s19 sum.asm
 ```
 
@@ -380,7 +380,7 @@ lwasm -9 -f srec -I runtime -I runtime/kswichit -o sum.s19 sum.asm
 ## Grant Searle's 6809 SBC
 
 ```
-build/plmc --org 1000H -o sum.asm sum.plm
+build/plmc09 --org 1000H -o sum.asm sum.plm
 lwasm -9 -f srec -I runtime -I runtime/searle6809 -o sum.s19 sum.asm
 ```
 
@@ -442,7 +442,7 @@ It implements the full MC6809 instruction set, IRQ/FIRQ/NMI (level-triggered IRQ
 | Suite | What it checks |
 |---|---|
 | `rt` | the runtime's multiply/divide routines and the sim hooks, called from assembly with hand-checked expected values |
-| `man` | the plmc man page formats without groff warnings and names every `--help` option |
+| `man` | the plmc09 man page formats without groff warnings and names every `--help` option |
 | `lex`, `parse` | `--tokens` and `--ast` output against golden files |
 | `err` | each program must fail to compile with the expected message |
 | `run` | compile, assemble, run, and compare output and exit status |

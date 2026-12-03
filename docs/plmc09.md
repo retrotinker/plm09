@@ -1,5 +1,5 @@
 ---
-title: "plmc"
+title: "plmc09"
 subtitle: "A minimal PL/M compiler for the Motorola 6809 -- user manual"
 author: "plm09 project"
 date: "October 2026"
@@ -13,7 +13,7 @@ colorlinks: true
 
 # Introduction
 
-`plmc` compiles programs written in a small subset of PL/M-80, Intel's systems
+`plmc09` compiles programs written in a small subset of PL/M-80, Intel's systems
 programming language of the late 1970s, into assembly source for the Motorola
 6809. Its output is meant for **lwasm**, the assembler in the lwtools package
 (version 4.24 or later). lwasm then produces whatever binary format the target
@@ -21,7 +21,7 @@ needs: S-records, Disk BASIC `.BIN` files, raw images and so on.
 
 The compiler is not tied to any particular machine. Everything that depends on
 the hardware lives in a small **hooks file** that lwasm includes, chosen with an
-include path. Eight hooks files come with plmc:
+include path. Eight hooks files come with plmc09:
 
 | Hooks | Target |
 |---|---|
@@ -59,12 +59,12 @@ include path. Eight hooks files come with plmc:
 
 # Building and quick start
 
-`plmc` is plain C11. From the top of the plm09 tree:
+`plmc09` is plain C11. From the top of the plm09 tree:
 
 ```
-make            # builds build/plmc
+make            # builds build/plmc09
 make test       # runs every test suite
-make install    # copies plmc to BINDIR
+make install    # copies plmc09 to BINDIR
 ```
 
 The tests, and the examples in this manual, run programs in `sim6809` and
@@ -75,9 +75,9 @@ of plm09 until version 0.5.0); `make test` finds them on PATH, or takes
 
 `BINDIR` defaults to `$(PREFIX)/bin`, and `PREFIX` to `/usr/local`; for
 example `make install BINDIR=~/bin`. `DESTDIR` is put in front for staged
-installs. The man page `plmc(1)` (from
+installs. The man page `plmc09(1)` (from
 `docs/man/`) goes to `MANDIR/man1`, `MANDIR` defaulting to
-`$(PREFIX)/share/man`, so `man plmc` summarizes the options.
+`$(PREFIX)/share/man`, so `man plmc09` summarizes the options.
 
 <!-- installed-paths
 The runtime and hooks files are installed in `@RUNTIME@`, and the commands
@@ -85,7 +85,7 @@ in this manual use that directory.
 -->
 <!-- source-paths -->
 The runtime and hooks files go to `DATADIR/plm09/runtime` (`DATADIR`
-defaults to `$(PREFIX)/share`): with an installed plmc, write
+defaults to `$(PREFIX)/share`): with an installed plmc09, write
 `-I /usr/local/share/plm09/runtime -I /usr/local/share/plm09/runtime/sim`
 wherever this manual has `-I runtime -I runtime/sim`.
 <!-- /source-paths -->
@@ -93,7 +93,7 @@ wherever this manual has `-I runtime -I runtime/sim`.
 `make rpm` builds a Fedora RPM from `plm09.spec` (from the release tag, or
 the committed tree before the version is tagged, into `build/rpm`), which installs in `/usr`, so the runtime is in
 `/usr/share/plm09/runtime`; its documentation is patched to use that
-directory in its commands. `plmc --version` prints the version.
+directory in its commands. `plmc09 --version` prints the version.
 
 A first program:
 
@@ -114,20 +114,20 @@ END SUM;
 Compile it, assemble it, and run it in the simulator:
 
 ```
-$ build/plmc -o sum.asm sum.plm
+$ build/plmc09 -o sum.asm sum.plm
 $ lwasm -9 -f srec -I runtime -I runtime/sim -o sum.s19 sum.asm
 $ sim6809 sum.s19
 55
 ```
 
 `make run F=sum.plm` does all three steps. Always pass `-9` to lwasm (or
-rely on the `PRAGMA 6809` that plmc emits). By default lwasm accepts the
+rely on the `PRAGMA 6809` that plmc09 emits). By default lwasm accepts the
 Hitachi 6309's extra instructions, which a 6809 doesn't have.
 
 # Command-line usage
 
 ```
-plmc [options] file.plm
+plmc09 [options] file.plm
 ```
 
 | Option | Meaning |
@@ -144,7 +144,7 @@ plmc [options] file.plm
 | `--tokens` | Print the token stream and stop. See [Inspecting the compiler's view]. |
 | `--ast` | Print the syntax tree and stop. |
 | `-h`, `--help` | Print a usage summary and exit. |
-| `--version` | Print `plmc (plm09) ` and the version, and exit. |
+| `--version` | Print `plmc09 (plm09) ` and the version, and exit. |
 
 The `--org` address and `--stack` size can be written as decimal (`8192`),
 `0x2000`, `$2000` (quote it for the shell) or PL/M style `2000H`, and must fit
@@ -161,7 +161,7 @@ in 16 bits. `--org` and `--vectors` can't be combined with `--os9`, and
 
 # The language
 
-plmc accepts a **subset** of PL/M-80. Anything outside the subset is
+plmc09 accepts a **subset** of PL/M-80. Anything outside the subset is
 rejected with an error (see [Unsupported features]), so a program that
 compiles means what PL/M-80 says it means.
 
@@ -199,7 +199,7 @@ compiles means what PL/M-80 says it means.
 
   Used as a value anywhere else, it is an error.
 * **Reserved words:** all PL/M-80 reserved words, including ones for features
-  plmc doesn't implement, so they can't be used as names: `ADDRESS AND AT BASED
+  plmc09 doesn't implement, so they can't be used as names: `ADDRESS AND AT BASED
   BY BYTE CALL CASE DATA DECLARE DISABLE DO ELSE ENABLE END EOF EXTERNAL GO
   GOTO HALT IF INITIAL INTERRUPT LABEL LITERALLY MINUS MOD NOT OR PLUS
   PROCEDURE PUBLIC REENTRANT RETURN STRUCTURE THEN TO WHILE XOR`.
@@ -222,7 +222,7 @@ declarations must come before the first statement.**
 ## INCLUDE
 
 A line with `$` in its first column is a *control line*, as in Intel's
-compiler. The one control plmc implements is `INCLUDE` (abbreviated `IC`,
+compiler. The one control plmc09 implements is `INCLUDE` (abbreviated `IC`,
 in either case), which reads another file in place of the line:
 
 ```
@@ -249,7 +249,7 @@ END UTIL;
   numbers, and so do the source comments in the generated assembly
   (`; inc/defs.plm:3: RETURN N + N;`).
 * **Other controls** (`$NOLIST`, `$TITLE('...')`, `$PAGEWIDTH(120)`,
-  `$OPTIMIZE`, and the rest) concern Intel's listing and object files. plmc
+  `$OPTIMIZE`, and the rest) concern Intel's listing and object files. plmc09
   ignores each one, with any parenthesized argument, and warns:
   `warning: control NOLIST ignored (only INCLUDE has an effect)`. Several
   may share a line, also before an INCLUDE (`$NOLIST INCLUDE(DEFS.PLM)`).
@@ -601,7 +601,7 @@ END [NAME];
 * **Static storage:** as in classic PL/M-80, the parameters and local
   variables of an ordinary procedure live at fixed memory locations, not on
   the stack. Such a procedure must not call itself, directly or through
-  other procedures, unless it is `REENTRANT`. plmc reports both cases:
+  other procedures, unless it is `REENTRANT`. plmc09 reports both cases:
 
   ```
   error: procedure A is recursive (A -> B -> A) but not REENTRANT
@@ -661,7 +661,7 @@ manual 8.1.6). The 8080's numbers are RST levels; on the 6809 they are:
 | n | Interrupt | Vector | Registers stacked by the CPU |
 |---|---|---|---|
 | 0 | IRQ | `$FFF8` | all |
-| 1 | FIRQ | `$FFF6` | PC and CC (plmc's entry code saves the others) |
+| 1 | FIRQ | `$FFF6` | PC and CC (plmc09's entry code saves the others) |
 | 2 | NMI | `$FFFC` | all |
 
 * **What happens:** the CPU masks interrupts (IRQ sets I; FIRQ and NMI set I
@@ -735,7 +735,7 @@ END GCD;
   [Calling convention for EXTERNAL procedures]): every argument pushed as a
   16-bit word, the last one also in D, `JSR GCD`, the result in B or D. So
   another PL/M module calls it through an `EXTERNAL` declaration, and
-  assembly code (hooks, say) can call it too. plmc puts an entry for this
+  assembly code (hooks, say) can call it too. plmc09 puts an entry for this
   under the procedure's name, next to its code; see [Generated code].
 * **Rules:** PUBLIC procedures are declared at the outer level of their
   module, and can't also be EXTERNAL. As for EXTERNAL, the name must not be
@@ -814,7 +814,7 @@ FINISHED: ;
   outside, so this is reported as `L is not declared`.
 * **Leaving a procedure:** a GOTO in a procedure may jump out of it, even
   through several nested calls, but **only to a label at the outer level of
-  the main program**. Anything else is an error. plmc then discards
+  the main program**. Anything else is an error. plmc09 then discards
   everything those calls left on the stack, which is safe because procedures
   keep their parameters and locals in fixed storage.
 
@@ -914,7 +914,7 @@ END;
 * **Null and grouped cases:** a null statement `;` is a case that does
   nothing. Use a `DO; ... END;` block to make one case of several statements.
 * **Out of range:** a selector of the number of cases or more is undefined in
-  PL/M. **plmc runs no case**: it range-checks the selector and skips the
+  PL/M. **plmc09 runs no case**: it range-checks the selector and skips the
   block.
 
 ## Expressions
@@ -939,7 +939,7 @@ Operators, from highest to lowest precedence:
   so `NOT A < B` means `NOT (A < B)`.
 * **Evaluation order:** the order in which operands are evaluated is not
   defined, as in PL/M. Avoid expressions where a procedure call changes a
-  variable used elsewhere in the same expression. (plmc evaluates the right
+  variable used elsewhere in the same expression. (plmc09 evaluates the right
   operand of a binary operator before the left one; only PLUS and MINUS
   can tell the difference without calls, see below.)
 
@@ -956,7 +956,7 @@ manual 12.2). They have the precedence and the result types of `+` and `-`,
 and are meant for arithmetic on numbers wider than 16 bits, low part first.
 
 On the 8080 the carry is the CPU's flag, so the manual warns that the
-result can't be predicted. plmc defines it instead, as described in
+result can't be predicted. plmc09 defines it instead, as described in
 [The flags](#flags): the carry is the one out of the last `+`, `-`, `PLUS`,
 `MINUS`, `SCL`, `SCR` or `DEC` executed, and nothing else changes it.
 
@@ -976,7 +976,7 @@ expressions:
 * **Examples** from the manual: `ROR(10011101B, 1)` is `11001110B`, and
   `ROL(10011101B, 2)` is `01110110B`.
 * **The count** `n` is any expression, converted to BYTE. A count of 0 is
-  undefined in PL/M-80; plmc returns `p` unchanged. Shifting by the width
+  undefined in PL/M-80; plmc09 returns `p` unchanged. Shifting by the width
   or more gives 0, and rotating by 8 gives `p` back.
 * **Types matter:** `SHL(1, 8)` is 0, because the constant 1 is a BYTE;
   write `SHL(DOUBLE(1), 8)` for 256. Likewise `HIGH(W) + LOW(W)` is BYTE
@@ -998,7 +998,7 @@ IF CARRY THEN CALL OVERFLOW;
 ```
 
 PL/M-80's chapter 12 gives access to the 8080's flags, warning that the
-compiler's optimizations make them unpredictable. plmc keeps them in
+compiler's optimizations make them unpredictable. plmc09 keeps them in
 memory instead, so they are exact:
 
 * **What sets them:** the last `+`, `-`, `PLUS`, `MINUS`, `SCL`, `SCR` or
@@ -1039,7 +1039,7 @@ memory instead, so they are exact:
 
 PL/M-80's `INPUT(port)` and `OUTPUT(port)` use the 8080's `IN` and `OUT`
 instructions and its separate space of 256 I/O ports. The 6809 has no I/O
-instructions and no port space, only memory-mapped devices, so plmc doesn't
+instructions and no port space, only memory-mapped devices, so plmc09 doesn't
 provide them. A program that uses either without declaring it gets
 
 ```
@@ -1164,7 +1164,7 @@ Errors and warnings go to standard error in the form
 `file:line:column: error: message`:
 
 ```
-$ build/plmc e1.plm
+$ build/plmc09 e1.plm
 e1.plm:3:5: error: Y is not declared
 ```
 
@@ -1193,7 +1193,7 @@ next multiple of 8 plus 1.
 | `INPUT is not supported: the 6809 has no I/O ports; declare a BYTE variable AT the device's address` (or `OUTPUT`) | an undeclared `INPUT` or `OUTPUT` |
 | `LENGTH can't be used with MEMORY, whose size isn't known` (or `LAST`, `SIZE`; `STACKPTR`) | a built-in on a predeclared variable |
 | `STACKPTR is not a procedure or an array` | `STACKPTR(...)` |
-| `plmc: --memory is only used with --os9 ...` | `--memory` without `--os9` |
+| `plmc09: --memory is only used with --os9 ...` | `--memory` without `--os9` |
 | `structure X cannot be used as a value; select a member, as in X.M` | a whole structure, or a structure array's element, as a value or target |
 | `X is not a structure`, `structure X has no member M` | bad member reference |
 | `X is an array of structures: select one, as in X(i).M` | `X.M` without the array's subscript (outside the built-ins) |
@@ -1225,7 +1225,7 @@ next multiple of 8 plus 1.
 | `PUBLIC and EXTERNAL labels must be declared at the outer level of the main program`, `a LABEL declaration cannot have a dimension`, `a LABEL declaration cannot be BASED` | LABEL in the wrong place or with the wrong options |
 | `PUBLIC name X is also a 6809 register name`, `EXTERNAL name X is also a 6809 register name` | a label or procedure name the assembler would misread |
 | `a PUBLIC procedure must be declared at the outer level of the module`, `a procedure cannot be both PUBLIC and EXTERNAL` | PUBLIC in the wrong place |
-| `plmc: --obj cannot be combined with --os9, --org or --vectors ...` | `--obj` modules are placed by lwlink |
+| `plmc09: --obj cannot be combined with --os9, --org or --vectors ...` | `--obj` modules are placed by lwlink |
 | `MEMORY cannot be used with --obj ...`, `INITIAL ... AT cannot be used with --obj ...` | not available in object modules |
 | `an INTERRUPT procedure must be in the main module (the one with statements), which installs it` | INTERRUPT in a non-main `--obj` module |
 | `a GOTO out of a procedure must go to a label at the outer level of the main program` | the target is in an enclosing procedure, or in a block of the main program |
@@ -1265,15 +1265,15 @@ next multiple of 8 plus 1.
 | `control X without a closing ')'` | an ignored control's argument runs to the end of the line |
 | warning: `control X ignored (only INCLUDE has an effect)` | any control other than `INCLUDE` |
 | warning: `typed procedure F may reach its END without RETURN` | last statement is not `RETURN` or `HALT` |
-| `plmc: --org and --vectors cannot be used with --os9 ...` | OS-9 modules have no fixed address |
-| `plmc: --stack is only used with --os9`, `--name is only used with --os9` | option without `--os9` |
-| `plmc: bad --stack size ...`, `bad --name ...` | stack below 32 bytes, or an invalid module name |
+| `plmc09: --org and --vectors cannot be used with --os9 ...` | OS-9 modules have no fixed address |
+| `plmc09: --stack is only used with --os9`, `--name is only used with --os9` | option without `--os9` |
+| `plmc09: bad --stack size ...`, `bad --name ...` | stack below 32 bytes, or an invalid module name |
 
 # Hooks
 
 ## How targets are selected
 
-The assembly plmc writes always ends with:
+The assembly plmc09 writes always ends with:
 
 ```
         INCLUDE "plm_rt.asm"
@@ -1377,7 +1377,7 @@ line with `-D`.
 # Object files and lwlink
 
 A program can be split into **modules** that are compiled and assembled
-separately, then linked: PL/M-80's way of building larger programs. plmc's
+separately, then linked: PL/M-80's way of building larger programs. plmc09's
 `--obj` option writes a module for lwasm's object format (`-f obj`), and
 lwtools' linker, `lwlink`, joins the object files into one S-record file.
 Modules call each other's **PUBLIC** procedures through **EXTERNAL**
@@ -1427,8 +1427,8 @@ Compile each module with `--obj`, assemble each into an object file with
 result:
 
 ```
-$ plmc --obj -o main.asm main.plm
-$ plmc --obj -o util.asm util.plm
+$ plmc09 --obj -o main.asm main.plm
+$ plmc09 --obj -o util.asm util.plm
 $ lwasm -9 -f obj -I runtime -I runtime/sim -o main.o main.asm
 $ lwasm -9 -f obj -o util.o util.asm
 $ lwlink -f srec -s runtime/plm09.link -o demo.s19 main.o util.o
@@ -1490,12 +1490,12 @@ declarations: procedures, variables, literals.
 
 # OS-9 modules
 
-With `--os9`, plmc produces an **OS-9 program module** for Microware OS-9 and
+With `--os9`, plmc09 produces an **OS-9 program module** for Microware OS-9 and
 NitrOS-9, Level 1 or Level 2. Like every OS-9 command, the module can be
 loaded at any address and shared by several processes at once.
 
 ```
-build/plmc --os9 -o sum.asm sum.plm
+build/plmc09 --os9 -o sum.asm sum.plm
 lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
 ```
 
@@ -1580,7 +1580,7 @@ RT_EOM  EQU     *
 ## Module names
 
 OS-9 finds a command by the **module name** inside the file, and expects it
-to match the file name in `CMDS`. By default plmc uses the PL/M program name.
+to match the file name in `CMDS`. By default plmc09 uses the PL/M program name.
 
 * **Matching the file name:** use `--name` to give the module the name of the
   file you'll install, for example `--name sum`.
@@ -1620,7 +1620,7 @@ They use these system calls:
   those depend on where each process's data area is: use `INITIAL` for
   pointer tables.
 * **INITIAL** variables live in the process's data area, which OS-9 creates
-  fresh for every run. plmc stores their values in the module as a template.
+  fresh for every run. plmc09 stores their values in the module as a template.
   At start-up the program copies the template into the data area (the
   `RT_COPY` runtime routine) and then computes and stores any initial
   addresses, so they are right wherever the module and data area are.
@@ -1637,7 +1637,7 @@ They use these system calls:
 # Running on a Color Computer
 
 ```
-build/plmc --org 3000H -o hello.asm hello.plm
+build/plmc09 --org 3000H -o hello.asm hello.plm
 lwasm -9 -f decb -I runtime -I runtime/coco -o HELLO.BIN hello.asm
 ```
 
@@ -1674,8 +1674,8 @@ the code at `$0E00`, followed by the data and variables, and makes
 `RT_START` the entry point. lwlink writes the `.BIN` file itself:
 
 ```
-plmc --obj -o main.asm main.plm
-plmc --obj -o util.asm util.plm
+plmc09 --obj -o main.asm main.plm
+plmc09 --obj -o util.asm util.plm
 lwasm -9 -f obj -I runtime -I runtime/coco -o main.o main.asm
 lwasm -9 -f obj -o util.o util.asm
 lwlink -f decb -s runtime/coco/plm09.link -o DEMO.BIN main.o util.o
@@ -1700,7 +1700,7 @@ Color BASIC 1.1.
 # FLEX
 
 ```
-build/plmc -o hello.asm hello.plm
+build/plmc09 -o hello.asm hello.plm
 lwasm -9 -f srec -I runtime -I runtime/flex -o hello.s19 hello.asm
 srec2flex hello.s19 HELLO.CMD
 ```
@@ -1764,7 +1764,7 @@ Two test suites check these hooks:
 # Simon6809
 
 ```
-build/plmc --org 0400H -o hello.asm hello.plm
+build/plmc09 --org 0400H -o hello.asm hello.plm
 lwasm -9 -f srec -I runtime -I runtime/simon6809 -o hello.s19 hello.asm
 ```
 
@@ -1807,7 +1807,7 @@ procedure through the monitor's vector.
 # Wichit Sirichote's 6809 Microprocessor Kit
 
 ```
-build/plmc --org 0200H -o hello.asm hello.plm
+build/plmc09 --org 0200H -o hello.asm hello.plm
 lwasm -9 -f srec -I runtime -I runtime/kswichit -o hello.s19 hello.asm
 ```
 
@@ -1848,7 +1848,7 @@ its own checks IRQ and FIRQ procedures through the RAM vectors.
 # Grant Searle's 6809 SBC
 
 ```
-build/plmc --org 1000H -o hello.asm hello.plm
+build/plmc09 --org 1000H -o hello.asm hello.plm
 lwasm -9 -f srec -I runtime -I runtime/searle6809 -o hello.s19 hello.asm
 ```
 
@@ -2108,7 +2108,7 @@ listing and simulator traces easy to follow.
   | `PLM_*` | entry point the hooks provide |
   | `X` | `EXTERNAL` procedure `X`, or the EXTERNAL-style entry of `PUBLIC` procedure `X` |
 
-* **PUBLIC entries:** after a PUBLIC procedure's code, plmc writes an entry
+* **PUBLIC entries:** after a PUBLIC procedure's code, plmc09 writes an entry
   under its name that takes EXTERNAL-style arguments (words on the stack,
   the last one 2 bytes above the return address) and passes them on. For
   an ordinary procedure it stores them in the parameters and jumps to the
@@ -2184,7 +2184,7 @@ group of instructions.
 | `err` | 211 programs that must fail, each with the expected message and position |
 | `run` | complete programs compiled, assembled and run in `sim6809`; output and exit status compared. They cover every operator and conversion rule, control flow including iterative DO (wrap-around, re-evaluated limit and step, conversions) and DO CASE, input, procedures (including nested calls), arrays (a sieve, a sort, edge cases), structures (the manual's AIRPLANE, PAYROLL, POINT and 100×100 examples, built-ins on every reference form, BASED structures, a linked list), BASED variables and the dot operator (the manual's examples, BASED arrays and parameters, constant lists), INITIAL and DATA (the manual's examples, `(*)`, strings in BYTE and ADDRESS arrays, pointer tables, DATA in a procedure), PLUS and MINUS (32- and 24-bit arithmetic, and under interrupts), the built-ins HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR (the manual's examples, constant and computed counts, a declared HIGH hiding the built-in), the flags (BCD arithmetic with DEC, SCL/SCR through the carry, CARRY/ZERO/SIGN/PARITY), MOVE, MEMORY, STACKPTR and TIME, device registers AT sim6809's I/O block in place of INPUT and OUTPUT, TIME's delay (measured with sim6809's cycle counter: within 0 to 5% over n × 100 cycles), and INPUT and OUTPUT as ordinary names, PUBLIC procedures (ordinary, REENTRANT and untyped, whose entries must assemble in every mode), labels and GOTO (out of loops, blocks and nested procedure calls; LABEL declarations, PUBLIC and EXTERNAL labels; 10000 jumps out of three calls to check the stack is reset), AT (aliases, and variables at sim6809's I/O ports), REENTRANT procedures (the manual's SUM$ARRAY, indirect recursion, local arrays and structures, Ackermann), INTERRUPT procedures with ENABLE/DISABLE (IRQ and FIRQ from the simulator's timer interrupting arithmetic and a REENTRANT procedure the handler also uses, NMI with GOTO out), `HALT`, `--org` and `--vectors` |
 | `obj` | programs of several modules (`tests/obj/*/`), each module compiled with `--obj` and assembled with `lwasm -f obj`, linked by lwlink with `runtime/plm09.link`, and run in `sim6809`: PUBLIC procedures with BYTE and ADDRESS arguments and results, a REENTRANT PUBLIC procedure recursing, calls back into the main module, a non-main module using hooks, runtime routines, INITIAL and DATA, a chain through three modules, and an exit status set in another module |
-| `fuzz` | random programs, whose arrays and structures are set up with `INITIAL`, with thousands of random expressions, array elements (with computed subscripts), element assignments, iterative DO loops over random bounds and steps, DO CASE, pointers (`.BA(k)` with reads and writes through BASED variables and BASED arrays), and members of an array of 5-byte structures, whose subscripts need a multiply; HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR with constant and computed counts; flag statements with random chains of `+ - PLUS MINUS SCL SCR DEC` and reads of `CARRY ZERO SIGN PARITY`, modelled in the order plmc evaluates them; half of them run inside a `REENTRANT` procedure, with the scalars on the stack. They are checked against an independent C model of the language rules; `make fuzz-test N=2000` runs more |
+| `fuzz` | random programs, whose arrays and structures are set up with `INITIAL`, with thousands of random expressions, array elements (with computed subscripts), element assignments, iterative DO loops over random bounds and steps, DO CASE, pointers (`.BA(k)` with reads and writes through BASED variables and BASED arrays), and members of an array of 5-byte structures, whose subscripts need a multiply; HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR with constant and computed counts; flag statements with random chains of `+ - PLUS MINUS SCL SCR DEC` and reads of `CARRY ZERO SIGN PARITY`, modelled in the order plmc09 evaluates them; half of them run inside a `REENTRANT` procedure, with the scalars on the stack. They are checked against an independent C model of the language rules; `make fuzz-test N=2000` runs more |
 | `coco`, `xroar` | the Color Computer hooks, in the simulator and on an emulated CoCo 2, including the shift and rotate built-ins, TIME (on XRoar, 40 × `TIME(250)` must take one second of field-sync interrupts) and INTERRUPT procedures (the RAM vectors, restored at exit; on XRoar, 60 field-sync IRQs) (the `xroar` suite is skipped if XRoar, the ROMs or toolshed aren't installed) |
 | `os9` | every `run` program plus 25 fuzz programs compiled with `--os9` and run by `sim6809 --os9` (programs that need compiler options, such as fixed addresses, are only compiled and checked), each at two different module and data addresses with memory protection on. Also checks that the generated code has no absolute calls, jumps or variable references, and (with toolshed) that `os9 ident` accepts the module |
 | `simon6809` | the `run` programs (except those needing compiler options) on the Simon6809 board's real monitor ROM in `sim6809`, typed in as S-records and started with `G400`; outputs and exit statuses compared. Uses `$SIMON_ROM`; skipped without it. See [Simon6809] |

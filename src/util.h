@@ -1,4 +1,4 @@
-/* plmc utilities: memory, diagnostics */
+/* plmc09 utilities: memory, diagnostics */
 #ifndef UTIL_H
 #define UTIL_H
 

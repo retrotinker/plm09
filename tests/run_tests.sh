@@ -6,14 +6,14 @@
 #   run_tests.sh os9 [N]                   run tests + N fuzz seeds as OS-9 modules
 #   run_tests.sh flex [N]                  run tests + N fuzz seeds as FLEX commands
 #   run_tests.sh dragonflex                run tests on real FLEX (Dragon 64, XRoar)
-#   run_tests.sh obj                       multi-module programs: plmc --obj, lwasm -f obj, lwlink
+#   run_tests.sh obj                       multi-module programs: plmc09 --obj, lwasm -f obj, lwlink
 #   run_tests.sh fuzz [N]                  random expression tests
 #   run_tests.sh one FILE.plm              compile, assemble, simulate one program
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=$ROOT/build
-PLMC=$BUILD/plmc
+PLMC=$BUILD/plmc09
 SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
 S2F=$(command -v "${SREC2FLEX:-srec2flex}") || { echo "${SREC2FLEX:-srec2flex} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
 OUT=$BUILD/tests
@@ -57,7 +57,7 @@ suite_rt() {
     done
 }
 
-suite_golden() {    # $1 = dir, $2 = plmc flag, $3 = expected extension
+suite_golden() {    # $1 = dir, $2 = plmc09 flag, $3 = expected extension
     local f name act
     for f in "$ROOT/tests/$1"/*.plm; do
         [ -e "$f" ] || continue
@@ -92,7 +92,7 @@ build_and_run() {
     local base=${2%.stdout} args
     args=$(sed -n '1s/^\/\* PLMCARGS: \(.*\) \*\/$/\1/p' "$1")
     # shellcheck disable=SC2086
-    "$PLMC" $args -o "$base.asm" "$1" 2>"$base.plmc.err" || { cat "$base.plmc.err"; return 10; }
+    "$PLMC" $args -o "$base.asm" "$1" 2>"$base.plmc09.err" || { cat "$base.plmc09.err"; return 10; }
     assemble "$base.asm" "$base.s19" || { cat "$base.s19.err"; return 11; }
     "$SIM" "$base.s19" <"${3:-/dev/null}" >"$2" 2>"$base.sim.err"
     echo "rc=$?" >>"$2"
@@ -138,8 +138,8 @@ suite_obj() {
         objs=()
         for f in "$d"*.plm; do
             m=$base-$(basename "$f" .plm)
-            if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc.err"; then
-                bad "$name" "plmc failed on $(basename "$f")"; cat "$m.plmc.err"; continue 2
+            if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err"; then
+                bad "$name" "plmc09 failed on $(basename "$f")"; cat "$m.plmc09.err"; continue 2
             fi
             if ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/sim" --list="$m.lst" \
                     -o "$m.o" "$m.asm" 2>"$m.o.err"; then
@@ -171,8 +171,8 @@ suite_coco() {
         [ -e "${f%.plm}.out" ] || continue          # XRoar-only (vsync)
         name=coco/$(basename "$f" .plm)
         base=$OUT/coco-$(basename "$f" .plm)
-        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc.err"; then
-            bad "$name" "plmc failed"; cat "$base.plmc.err"; continue
+        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc09.err"; then
+            bad "$name" "plmc09 failed"; cat "$base.plmc09.err"; continue
         fi
         if ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/coco" \
                 -o "$base.s19" "$base.asm" 2>"$base.s19.err"; then
@@ -197,10 +197,10 @@ suite_coco() {
     fi
     for f in "$d"/main.plm "$d"/util.plm; do       # the main module first: RT_START at $0E00
         m=$base-$(basename "$f" .plm)
-        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc.err" ||
+        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err" ||
            ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/coco" -o "$m.o" "$m.asm" \
                2>"$m.o.err"; then
-            bad coco/obj "build failed on $(basename "$f")"; cat "$m.plmc.err" "$m.o.err" 2>/dev/null
+            bad coco/obj "build failed on $(basename "$f")"; cat "$m.plmc09.err" "$m.o.err" 2>/dev/null
             return
         fi
         objs+=("$m.o")
@@ -241,12 +241,12 @@ suite_xroar() {
         name=xroar/$(basename "$f" .plm)
         base=$OUT/xroar-$(basename "$f" .plm)
         rm -f "$base.sna" "$base.dsk"
-        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc.err" ||
+        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
            ! lwasm -9 -f decb -I "$ROOT/runtime" -I "$ROOT/runtime/coco" \
                 -o "$base.bin" "$base.asm" 2>"$base.err" ||
            ! decb dskini "$base.dsk" >/dev/null 2>&1 ||
            ! decb copy -2 -b "$base.bin" "$base.dsk,T.BIN" >/dev/null 2>&1; then
-            bad "$name" "build failed"; cat "$base.plmc.err" "$base.err" 2>/dev/null; continue
+            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
         fi
         marker=$(od -An -tx1 -j5 -N8 "$base.bin" | tr -d ' \n')   # first 8 bytes at $3000
         keys=$(cat "${f%.plm}.keys" 2>/dev/null)
@@ -265,10 +265,10 @@ suite_xroar() {
     rm -f "$base.sna" "$base.dsk"
     for f in "$d"/main.plm "$d"/util.plm; do
         m=$base-$(basename "$f" .plm)
-        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc.err" ||
+        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err" ||
            ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/coco" -o "$m.o" "$m.asm" \
                2>"$m.o.err"; then
-            bad xroar/obj "build failed on $(basename "$f")"; cat "$m.plmc.err" "$m.o.err" 2>/dev/null
+            bad xroar/obj "build failed on $(basename "$f")"; cat "$m.plmc09.err" "$m.o.err" 2>/dev/null
             return
         fi
         objs+=("$m.o")
@@ -300,7 +300,7 @@ OS9_PLACES=("" "--load 0x3123 --data 0x9E00")
 
 os9_build() {     # $1 = source, $2 = base path, [$3 = module name]; module in $2.mod
     # --memory: room for MEMORY (the memory test uses 100 bytes of it)
-    "$PLMC" --os9 --memory 128 ${3:+--name "$3"} -o "$2.asm" "$1" 2>"$2.plmc.err" || { cat "$2.plmc.err"; return 1; }
+    "$PLMC" --os9 --memory 128 ${3:+--name "$3"} -o "$2.asm" "$1" 2>"$2.plmc09.err" || { cat "$2.plmc09.err"; return 1; }
     lwasm -9 -f os9 -I "$ROOT/runtime" -I "$ROOT/runtime/os9" \
         --list="$2.lst" -o "$2.mod" "$2.asm" 2>"$2.err" || { cat "$2.err"; return 1; }
 }
@@ -369,7 +369,7 @@ suite_os9() {
 # must mention every option its program's --help lists.
 suite_man() {
     local p o warn missing
-    for p in plmc; do
+    for p in plmc09; do
         if [ ! -e "$ROOT/docs/man/$p.1" ]; then bad "man/$p" "no docs/man/$p.1"; continue; fi
         warn=$(groff -man -ww -z "$ROOT/docs/man/$p.1" 2>&1)
         [ -n "$warn" ] && { bad "man/$p" "groff warnings"; echo "$warn"; continue; }
@@ -392,7 +392,7 @@ for o in re.findall(r"^ +(-[-a-z0-9]+)", sys.stdin.read(), re.M):
 # which emulates the FLEX DOS entry points and protects FLEX's memory.
 # Tests with PLMCARGS (fixed addresses, vectors, interrupts) are skipped.
 flex_build() {     # $1 = source, $2 = base path; command in $2.cmd
-    "$PLMC" -o "$2.asm" "$1" 2>"$2.plmc.err" || { cat "$2.plmc.err"; return 1; }
+    "$PLMC" -o "$2.asm" "$1" 2>"$2.plmc09.err" || { cat "$2.plmc09.err"; return 1; }
     lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/flex" \
         --list="$2.lst" -o "$2.s19" "$2.asm" 2>"$2.err" || { cat "$2.err"; return 1; }
     "$S2F" "$2.s19" "$2.cmd" 2>>"$2.err" || { cat "$2.err"; return 1; }
@@ -447,10 +447,10 @@ suite_kswichit() {
         grep -q '^/\* PLMCARGS:' "$f" && continue
         name=kswichit/$(basename "$f" .plm)
         base=$OUT/kswichit-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 0200H -o "$base.asm" "$f" 2>"$base.plmc.err" ||
+        if ! "$PLMC" --org 0200H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
            ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/kswichit" \
                 -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "$name" "build failed"; cat "$base.plmc.err" "$base.err" 2>/dev/null; continue
+            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
         fi
         cat "$base.s19" "$mon" >"$base.both.s19"
         "$SIM" --swi --acia 0xA000 --rom 0xC000 "$base.both.s19" \
@@ -488,10 +488,10 @@ suite_searle6809() {
         [ -e "$f" ] || continue
         grep -q '^/\* PLMCARGS:' "$f" && continue
         base=$OUT/searle6809-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 1000H -o "$base.asm" "$f" 2>"$base.plmc.err" ||
+        if ! "$PLMC" --org 1000H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
            ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/searle6809" \
                 -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "searle6809/$(basename "$f" .plm)" "build failed"; cat "$base.plmc.err" "$base.err" 2>/dev/null; continue
+            bad "searle6809/$(basename "$f" .plm)" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
         fi
         vec=
         [ -e "${f%.plm}.vectors" ] && vec=1
@@ -569,10 +569,10 @@ suite_simon6809() {
         grep -q '^/\* PLMCARGS:' "$f" && continue
         name=simon6809/$(basename "$f" .plm)
         base=$OUT/simon6809-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 0400H -o "$base.asm" "$f" 2>"$base.plmc.err" ||
+        if ! "$PLMC" --org 0400H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
            ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/simon6809" \
                 -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "$name" "build failed"; cat "$base.plmc.err" "$base.err" 2>/dev/null; continue
+            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
         fi
         { grep '^S[19]' "$base.s19" | tr -d '\r' | tr '\n' '\r'
           printf 'G400\r'

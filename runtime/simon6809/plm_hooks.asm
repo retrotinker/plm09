@@ -2,7 +2,7 @@
 ; with its BUGGY monitor ROM (Lennart Benschop's sbc09 monitor, ported).
 ;
 ; Build and run:
-;     plmc --org 0400H -o prog.asm prog.plm
+;     plmc09 --org 0400H -o prog.asm prog.plm
 ;     lwasm -9 -f srec -I runtime -I runtime/simon6809 -o prog.s19 prog.asm
 ;     (send prog.s19 to the board's USB port at the monitor's "." prompt,
 ;     then type G400; when the program ends, the monitor shows the
@@ -16,9 +16,9 @@
 ; The console goes through the monitor's I/O vectors in RAM, which it
 ; sets up at reset: getchar ($001B, B = the next character, waiting for
 ; one), putchar ($001E, prints B) and putcr ($0027, CR LF).  The monitor
-; runs with DP = 0, as plmc's code does.
+; runs with DP = 0, as plmc09's code does.
 ;
-; Hook ABI: see the plmc manual.  Arguments arrive as 16-bit words, the last
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the last
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 

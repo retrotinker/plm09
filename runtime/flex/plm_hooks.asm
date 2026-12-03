@@ -2,7 +2,7 @@
 ;
 ; Build and run (srec2flex makes a FLEX binary, with the S9 entry address
 ; as its transfer address):
-;     plmc -o prog.asm prog.plm
+;     plmc09 -o prog.asm prog.plm
 ;     lwasm -9 -f srec -I runtime -I runtime/flex -o prog.s19 prog.asm
 ;     srec2flex prog.s19 PROG.CMD
 ;     (copy PROG.CMD to a FLEX disk and type PROG, or run it with
@@ -18,7 +18,7 @@
 ; WARMS when it ends, on HALT, or on EXIT; FLEX has no exit status (B is
 ; passed on, which sim6809 --flex uses as its exit status).
 ;
-; Hook ABI: see the plmc manual.  Arguments arrive as 16-bit words, the last
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the last
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.  FLEX's routines keep Y and U.
 

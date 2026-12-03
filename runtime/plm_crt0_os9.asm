@@ -1,4 +1,4 @@
-; plm09 startup code for OS-9 program modules (plmc --os9).
+; plm09 startup code for OS-9 program modules (plmc09 --os9).
 ; Generated modules INCLUDE this right after their name and edition.
 ; OS-9 enters with U = the data area (all variables are U-relative),
 ; S = the top of the stack inside the data area, DP = the data page, and

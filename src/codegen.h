@@ -1,4 +1,4 @@
-/* plmc code generator */
+/* plmc09 code generator */
 #ifndef CODEGEN_H
 #define CODEGEN_H
 

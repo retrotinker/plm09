@@ -8,7 +8,7 @@
 ;     into RAM some other way)
 ;
 ; Build:
-;     plmc --org 1000H -o prog.asm prog.plm
+;     plmc09 --org 1000H -o prog.asm prog.plm
 ;     lwasm -9 -f srec -I runtime -I runtime/searle6809 -o prog.s19 prog.asm
 ;
 ; The board: a 68B09 with a 7.3728 MHz crystal (1.8432 MHz E clock), RAM
@@ -22,7 +22,7 @@
 ; ASSIST09 keep their RAM ($6FD0-$7051); under BASIC that is free memory
 ; between BASIC's variables and its stack and strings at the top of RAM.
 ;
-; Hook ABI: see the plmc manual.  Arguments arrive as 16-bit words, the last
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the last
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 

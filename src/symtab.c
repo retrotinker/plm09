@@ -1,4 +1,4 @@
-/* plmc symbol table: nested scopes */
+/* plmc09 symbol table: nested scopes */
 #include "symtab.h"
 
 #include <stdio.h>

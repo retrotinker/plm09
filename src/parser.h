@@ -1,4 +1,4 @@
-/* plmc parser */
+/* plmc09 parser */
 #ifndef PARSER_H
 #define PARSER_H
 

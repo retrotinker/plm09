@@ -1,4 +1,4 @@
-/* plmc: PL/M (tiny core) to 6809 lwasm compiler -- driver */
+/* plmc09: PL/M (tiny core) to 6809 lwasm compiler -- driver */
 #include "ast.h"
 #include "codegen.h"
 #include "lexer.h"
@@ -15,7 +15,7 @@
 static void usage(FILE *f)
 {
     fprintf(f,
-            "usage: plmc [options] file.plm\n"
+            "usage: plmc09 [options] file.plm\n"
             "  -o FILE       output assembly file (default: stdout)\n"
             "  -I DIR        look for $INCLUDE files in DIR too\n"
             "  --org ADDR    load/start address (default $0100)\n"
@@ -86,7 +86,7 @@ int main(int argc, char **argv)
             usage(stdout);
             return 0;
         } else if (!strcmp(a, "--version")) {
-            printf("%s (plm09) %s\n", "plmc", PLM09_VERSION);
+            printf("%s (plm09) %s\n", "plmc09", PLM09_VERSION);
             return 0;
         } else if (!strcmp(a, "--tokens")) {
             tokens = 1;

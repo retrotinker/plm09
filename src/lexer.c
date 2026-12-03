@@ -1,4 +1,4 @@
-/* plmc lexer.
+/* plmc09 lexer.
  *
  * Case-insensitive; identifiers and keywords are folded to upper case.
  * '$' is ignored inside identifiers and numbers.  Numbers take a base

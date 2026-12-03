@@ -11,7 +11,7 @@ BUILD   := build
 PLMC_SRCS := $(wildcard src/*.c)
 PLMC_OBJS := $(PLMC_SRCS:src/%.c=$(BUILD)/src/%.o)
 
-PLMC := $(BUILD)/plmc
+PLMC := $(BUILD)/plmc09
 
 # the tests run programs in sim6809 and convert FLEX programs with
 # srec2flex, both from the sim6809 project (https://github.com/retrotinker/sim6809)
@@ -24,7 +24,7 @@ BINDIR ?= $(PREFIX)/bin
 MANDIR ?= $(PREFIX)/share/man
 DATADIR ?= $(PREFIX)/share
 RUNTIME_DIRS := $(sort $(dir $(wildcard runtime/*/plm_hooks.asm)))
-MANPAGES := docs/man/plmc.1
+MANPAGES := docs/man/plmc09.1
 
 N ?= 200
 OS9N ?= 25
@@ -45,10 +45,10 @@ $(BUILD)/src:
 
 -include $(PLMC_OBJS:.o=.d)
 
-# plmc prints VERSION (--version), so it is rebuilt when it changes
+# plmc09 prints VERSION (--version), so it is rebuilt when it changes
 $(BUILD)/src/main.o: Makefile
 
-# install plmc in BINDIR (default $(PREFIX)/bin, PREFIX default
+# install plmc09 in BINDIR (default $(PREFIX)/bin, PREFIX default
 # /usr/local), its man page in MANDIR/man1 (default
 # $(PREFIX)/share/man) and the runtime in DATADIR/plm09/runtime (default
 # $(PREFIX)/share); DESTDIR prefixes them all for staged installs
@@ -78,7 +78,7 @@ $(TARBALL): .FORCE
 # the patch plm09.spec applies: the documentation's runtime paths changed to
 # the directory the spec installs it in (make install DATADIR=%{_datadir})
 RPM_DATADIR := $(shell rpm --eval '%{_datadir}' 2>/dev/null)
-RPMDOCS := README.md docs/plmc.md docs/man/plmc.1
+RPMDOCS := README.md docs/plmc09.md docs/man/plmc09.1
 DOCPATCH := $(RPMTOP)/SOURCES/plm09-$(VERSION)-datadir.patch
 
 $(DOCPATCH): $(TARBALL)
@@ -127,7 +127,7 @@ run: all
 
 # PDF manuals.  docs/tex supplies a stand-in for footnotehyper.sty, which
 # pandoc's LaTeX template needs but this TeX installation lacks.
-DOCS := docs/plmc.pdf
+DOCS := docs/plmc09.pdf
 
 docs: $(DOCS)
 

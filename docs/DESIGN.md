@@ -3,10 +3,10 @@
 This is the design document as built. It started as the approved project
 plan; sections now describe what was implemented, and
 [Milestones](#milestones) records where the implementation differs from
-the plan. The user manual is `plmc.md` (PDF alongside); the simulator's is in the sim6809 project.
+the plan. The user manual is `plmc09.md` (PDF alongside); the simulator's is in the sim6809 project.
 
 ## Context
-`plmc` is a Linux compiler, written in C11, for a "tiny core" subset of PL/M-80. It produces 6809 assembly that lwasm (lwtools 4.24) accepts. Everything machine-specific lives in a hooks file chosen through lwasm's include path. Hooks are provided for the simulator, the Tandy Color Computer under Color BASIC, OS-9/NitrOS-9, FLEX 9, and an MC6850 ACIA board (template). With `--os9` the compiler emits position-independent, reentrant OS-9 program modules.
+`plmc09` is a Linux compiler, written in C11, for a "tiny core" subset of PL/M-80. It produces 6809 assembly that lwasm (lwtools 4.24) accepts. Everything machine-specific lives in a hooks file chosen through lwasm's include path. Hooks are provided for the simulator, the Tandy Color Computer under Color BASIC, OS-9/NitrOS-9, FLEX 9, and an MC6850 ACIA board (template). With `--os9` the compiler emits position-independent, reentrant OS-9 program modules.
 
 Testing is automated with `sim6809`, a headless 6809 simulator kept in the same repo. The CoCo hooks are also tested automatically on an emulated CoCo 2 under XRoar (the `xroar` suite).
 
@@ -52,17 +52,17 @@ tools/    coco_screen.py (decodes the CoCo text screen from an XRoar snapshot)
           rpmdocs.py (the RPM's documentation patch: runtime paths to the installed ones)
 contrib/  Makefile hello.plm sum.plm (example programs built with an installed plm09: TARGET=sim or os9; %doc in the RPM)
           obj/ main.plm util.plm Makefile (two modules as object files, linked with lwlink)
-docs/     DESIGN.md  plmc.md/.pdf  tex/footnotehyper.sty
-          man/plmc.1 (man page)
+docs/     DESIGN.md  plmc09.md/.pdf  tex/footnotehyper.sty
+          man/plmc09.1 (man page)
 ```
 
 **Makefile targets**
 
 | Target | Effect |
 |---|---|
-| `all` | builds `build/plmc` with `-std=c11 -Wall -Wextra $(WERROR) $(CPPFLAGS) $(CFLAGS)` and `$(LDFLAGS)`; `CFLAGS` (default `-O2 -g`) and `LDFLAGS` can be replaced, as rpmbuild does, and `WERROR` (default `-Werror`) is emptied by the spec; `VERSION` (0.5.1) becomes `PLM09_VERSION`, printed by `--version` |
-| `install` | copies `plmc` to `$(DESTDIR)$(BINDIR)` and its man page to `$(DESTDIR)$(MANDIR)/man1`, and `runtime/` to `$(DESTDIR)$(DATADIR)/plm09/runtime`; `BINDIR` defaults to `$(PREFIX)/bin`, `MANDIR` to `$(PREFIX)/share/man`, `DATADIR` to `$(PREFIX)/share`, `PREFIX` to `/usr/local` |
-| `rpm`, `srpm` | `git archive` of the tag `v$(VERSION)` (HEAD if there is none yet; the same files as GitHub's release archive, the spec's `Source0`) to `build/rpm/SOURCES/plm09-$(VERSION).tar.gz`, and `plm09-$(VERSION)-datadir.patch` (a copy of the tarball's README, plmc.md and plmc.1 converted by `tools/rpmdocs.py $(rpm --eval %{_datadir})`, diffed against the original), then (for `rpm`, after removing earlier builds' `RPMS` and `SRPMS`) `rpmbuild -ba`/`-bs plm09.spec` with `_topdir` `build/rpm`; the spec applies the patch, checks it names `%{_datadir}/plm09/runtime`, rebuilds the PDFs (`make -B docs`, hence its pandoc and TeX BuildRequires), and `%check` runs rt, man, lex, parse, err, run, obj and fuzz (with sim6809 from its BuildRequires) |
+| `all` | builds `build/plmc09` with `-std=c11 -Wall -Wextra $(WERROR) $(CPPFLAGS) $(CFLAGS)` and `$(LDFLAGS)`; `CFLAGS` (default `-O2 -g`) and `LDFLAGS` can be replaced, as rpmbuild does, and `WERROR` (default `-Werror`) is emptied by the spec; `VERSION` (0.5.1) becomes `PLM09_VERSION`, printed by `--version` |
+| `install` | copies `plmc09` to `$(DESTDIR)$(BINDIR)` and its man page to `$(DESTDIR)$(MANDIR)/man1`, and `runtime/` to `$(DESTDIR)$(DATADIR)/plm09/runtime`; `BINDIR` defaults to `$(PREFIX)/bin`, `MANDIR` to `$(PREFIX)/share/man`, `DATADIR` to `$(PREFIX)/share`, `PREFIX` to `/usr/local` |
+| `rpm`, `srpm` | `git archive` of the tag `v$(VERSION)` (HEAD if there is none yet; the same files as GitHub's release archive, the spec's `Source0`) to `build/rpm/SOURCES/plm09-$(VERSION).tar.gz`, and `plm09-$(VERSION)-datadir.patch` (a copy of the tarball's README, plmc09.md and plmc09.1 converted by `tools/rpmdocs.py $(rpm --eval %{_datadir})`, diffed against the original), then (for `rpm`, after removing earlier builds' `RPMS` and `SRPMS`) `rpmbuild -ba`/`-bs plm09.spec` with `_topdir` `build/rpm`; the spec applies the patch, checks it names `%{_datadir}/plm09/runtime`, rebuilds the PDFs (`make -B docs`, hence its pandoc and TeX BuildRequires), and `%check` runs rt, man, lex, parse, err, run, obj and fuzz (with sim6809 from its BuildRequires) |
 | `test` | runs the suites rt, man, lex, parse, err, run, coco, xroar, os9, nitros9, flex, dragonflex, simon6809, kswichit, searle6809, fuzz |
 | `rt-test`, `man-test`, `lex-test`, `parse-test`, `err-test`, `run-test`, `coco-test`, `xroar-test`, `nitros9-test` | one suite each |
 | `os9-test OS9N=25` | the os9 suite, with OS9N fuzz seeds |
@@ -76,7 +76,7 @@ docs/     DESIGN.md  plmc.md/.pdf  tex/footnotehyper.sty
 
 **Test pipeline** (the `run` suite)
 ```
-plmc [PLMCARGS] t.plm -o t.asm
+plmc09 [PLMCARGS] t.plm -o t.asm
 lwasm -9 -f srec -I runtime -I runtime/sim --list=t.lst -o t.s19 t.asm
 sim6809 t.s19 < t.in          # /dev/null if there is no .in file
 ```
@@ -156,7 +156,7 @@ sim6809 t.s19 < t.in          # /dev/null if there is no .in file
   - the step is re-evaluated after each pass, and the loop exits when adding it wraps around
   - all three are converted to the index's type
   - the index must be a scalar variable
-- DO CASE: cases count from 0, and null statements are cases. The manual leaves an out-of-range selector undefined; plmc range-checks it and runs no case.
+- DO CASE: cases count from 0, and null statements are cases. The manual leaves an out-of-range selector undefined; plmc09 range-checks it and runs no case.
 - `CALL`, `RETURN [e]`, `HALT`, and the empty statement
 
 **Operator precedence**, highest first:
@@ -180,7 +180,7 @@ Operators group left to right.
 - Relationals give 0FFH or 0.
 - IF and WHILE test only bit 0 of the condition.
 - AND and OR are evaluated in full, without short-circuiting.
-- `PLUS`/`MINUS` follow the `+ -` typing and add/subtract the carry (borrow); `SCL`/`SCR` rotate through it, `DEC` uses it and the half carry, and `CARRY`/`ZERO`/`SIGN`/`PARITY` read the flags. The 8080 compiler uses the CPU flags, which the manual calls unpredictable; plmc defines them as those of the last `+ - PLUS MINUS SCL SCR DEC` executed and keeps them in memory, as far as the program needs them: the carry (and, for BYTE operations when DEC is used, the half carry) in `RT_CC`, by `ROL` (or `TFR CC,A`/`STA`); the result in `RT_RES`. PLUS, MINUS, SCL and SCR get the carry back with `LSR`; DEC puts carry and half carry into CC (leaving I and F) before `DAA`. Interrupt entry code saves and restores them.
+- `PLUS`/`MINUS` follow the `+ -` typing and add/subtract the carry (borrow); `SCL`/`SCR` rotate through it, `DEC` uses it and the half carry, and `CARRY`/`ZERO`/`SIGN`/`PARITY` read the flags. The 8080 compiler uses the CPU flags, which the manual calls unpredictable; plmc09 defines them as those of the last `+ - PLUS MINUS SCL SCR DEC` executed and keeps them in memory, as far as the program needs them: the carry (and, for BYTE operations when DEC is used, the half carry) in `RT_CC`, by `ROL` (or `TFR CC,A`/`STA`); the result in `RT_RES`. PLUS, MINUS, SCL and SCR get the carry back with `LSR`; DEC puts carry and half carry into CC (leaving I and F) before `DAA`. Interrupt entry code saves and restores them.
 - **No I/O ports:** PL/M-80's `INPUT(n)`/`OUTPUT(n)` (the 8080's `IN`/`OUT`) have no 6809 counterpart, so they are not provided: sema (`lookup()`) reports an undeclared `INPUT` or `OUTPUT` as not supported, pointing to a BYTE variable AT the device's address, and a program may declare the names for itself. (In 0.1.0 they were mapped to the bytes at `RT_PORTS + n`, an address from the hooks.)
 - **TIME** is `RT_TIME`, a loop of 8 × `RT_TIMEK` + 8 cycles per 100 µs, from the hooks' `RT_CYCLES100`. **MOVE** uses `RT_COPY`. **MEMORY** is the label `RT_MEMORY` (after everything, or `--memory` bytes of an OS-9 data area). **STACKPTR** is `TFR S,D` / `TFR D,S`.
 - Assigning ADDRESS to BYTE keeps the low byte. BYTE to ADDRESS zero-extends. Arguments and RETURN values are converted to the declared type.
@@ -213,7 +213,7 @@ Operators group left to right.
 - PUBLIC (except on labels)
 - `:=`
 
-The full list of messages is in `plmc.md`.
+The full list of messages is in `plmc09.md`.
 
 **Diagnostics** take the form `file:line:col: error: ...`. Compilation stops at the first error. The exit status is 0 on success, 1 on an error, and 2 on bad usage.
 
@@ -441,7 +441,7 @@ The programs run in sim6809, and FLEX commands are made by srec2flex. Both were 
 | Suite | Contents |
 |---|---|
 | rt | the runtime from assembly with `tests/rt/harness.inc`: `muldiv` (RT_MUL16/RT_DIV16 edge cases, Y and U preserved) and `hooks` (crt0 and the sim hooks through the EXTERNAL ABI) |
-| man | `docs/man/plmc.1` formats without warnings (`groff -man -ww -z`) and names every option its program's `--help` lists |
+| man | `docs/man/plmc09.1` formats without warnings (`groff -man -ww -z`) and names every option its program's `--help` lists |
 | lex, parse | `--tokens` / `--ast` golden files |
 | err | programs that must fail; the `.err` file holds the expected message, with position |
 | obj | programs of several modules: each compiled with `--obj` and assembled with `lwasm -f obj`, linked with `lwlink -f srec -s runtime/plm09.link`, run in sim6809 |
@@ -548,7 +548,7 @@ How the dragonflex suite works (each point was found the hard way):
 
 ## Documentation rule
 Every changed or added feature updates the matching files in `docs/`, in the same commit:
-- `plmc.md` for the compiler, language, hooks or code generation
+- `plmc09.md` for the compiler, language, hooks or code generation
 - this file for architecture, layout, test suites or milestones
 - `README.md` when anything users see changes
 - `man/*.1` when a program's options change

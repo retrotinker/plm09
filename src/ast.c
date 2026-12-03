@@ -1,4 +1,4 @@
-/* plmc syntax tree: constructors and --ast dump */
+/* plmc09 syntax tree: constructors and --ast dump */
 #include "ast.h"
 
 #include <stdio.h>

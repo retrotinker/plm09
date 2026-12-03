@@ -41,14 +41,14 @@ BuildRequires:  lwtools
 BuildRequires:  sim6809 >= 1.1.0
 BuildRequires:  python3
 BuildRequires:  groff-base
-# plmc's output is assembled with lwasm
+# plmc09's output is assembled with lwasm
 Requires:       lwtools
 # runs programs built with the runtime/sim hooks, and makes FLEX commands
 # (srec2flex); both were part of this package before 0.5.0
 Recommends:     sim6809
 
 %description
-plm09 is a compiler for PL/M-80, plmc, that emits Motorola 6809 assembly
+plm09 is a compiler for PL/M-80, plmc09, that emits Motorola 6809 assembly
 language for lwasm, together with the startup code, runtime routines and
 hooks for several targets (the sim6809 simulator, the Tandy Color Computer,
 OS-9 and NitrOS-9, FLEX 9 and small 6809 boards).
@@ -59,7 +59,7 @@ separate sim6809 package.
 %prep
 %autosetup -p1
 # the patch must name the directory %%install puts the runtime in
-grep -q -- '%{_datadir}/plm09/runtime/sim' docs/man/plmc.1
+grep -q -- '%{_datadir}/plm09/runtime/sim' docs/man/plmc09.1
 
 %build
 %set_build_flags
@@ -76,9 +76,9 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 
 %files
 %license LICENSE
-%doc README.md docs/plmc.pdf contrib
-%{_bindir}/plmc
-%{_mandir}/man1/plmc.1*
+%doc README.md docs/plmc09.pdf contrib
+%{_bindir}/plmc09
+%{_mandir}/man1/plmc09.1*
 %{_datadir}/%{name}/
 
 %changelog
