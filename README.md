@@ -11,7 +11,10 @@ Full manual: [docs/plmc09.pdf](docs/plmc09.pdf) (Markdown source next to it).
 
 ## Building
 
-Requires gcc, make and lwtools. `make test` also needs python3 and
+Requires gcc, make, lwtools and [bcc09](https://github.com/retrotinker/bcc09)'s
+`as09` and `ar09` (which build the runtime libraries for its linker `ld09`;
+`AS09=...`, `AR09=...` name others). `make test` also needs bcc09's `ld09`
+and `objcopy09`, python3 and
 [sim6809](https://github.com/retrotinker/sim6809) (`sim6809` and `srec2flex`
 on PATH, or `make test SIM6809=... SREC2FLEX=...`), and its `xroar` suite uses XRoar with CoCo ROMs and toolshed's `decb` when they are
 installed.
@@ -442,7 +445,7 @@ It implements the full MC6809 instruction set, IRQ/FIRQ/NMI (level-triggered IRQ
 
 | Suite | What it checks |
 |---|---|
-| `rt` | the runtime's multiply/divide routines and the sim hooks, called from assembly with hand-checked expected values |
+| `rt` | the runtime library's routines and the sim hooks, called from assembly (as09, linked by ld09) with hand-checked expected values |
 | `man` | the plmc09 man page formats without groff warnings and names every `--help` option |
 | `lex`, `parse` | `--tokens` and `--ast` output against golden files |
 | `err` | each program must fail to compile with the expected message |

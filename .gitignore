@@ -4,3 +4,4 @@ build/
 *.lst
 *.stdout
 *.rc.actual
+*.a

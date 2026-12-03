@@ -18,6 +18,11 @@ SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found
 S2F=$(command -v "${SREC2FLEX:-srec2flex}") || { echo "${SREC2FLEX:-srec2flex} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
 OUT=$BUILD/tests
 LWASM=(lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/sim")
+# bcc09's assembler and linker (https://github.com/retrotinker/bcc09), and
+# the runtime libraries they build (make runtime)
+AS09=$(command -v "${AS09:-as09}") || { echo "${AS09:-as09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
+LD09=$(command -v "${LD09:-ld09}") || { echo "${LD09:-ld09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
+OBJCOPY09=$(command -v "${OBJCOPY09:-objcopy09}") || { echo "${OBJCOPY09:-objcopy09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
 
 pass=0
 fail=0
@@ -41,19 +46,40 @@ check_diff() {
     return 1
 }
 
-# runtime test: tests/rt/X.asm (crt0, plm_rt.asm and the sim hooks used
-# directly) assembled with the runtime include path, run, and its stdout
-# plus "rc=N" compared with X.out
+# runtime test: tests/rt/X.s, assembled by as09 and linked by ld09 at $0100
+# with the runtime libraries: with crtplm.o and the sim hooks if it
+# exports PLM_MAIN (as a compiled program would), otherwise with the check
+# harness (tests/rt/harness.s).  It is run, and its stdout plus "rc=N"
+# compared with X.out.
 suite_rt() {
-    local f name s19
-    for f in "$ROOT"/tests/rt/*.asm; do
+    local f name base objs
+    "$AS09" -o "$OUT/rt-harness.o" "$ROOT/tests/rt/harness.s" >"$OUT/rt-harness.err" 2>&1 ||
+        { bad rt/harness "as09 failed"; cat "$OUT/rt-harness.err"; return; }
+    for f in "$ROOT"/tests/rt/*.s; do
         [ -e "$f" ] || continue
-        name=rt/$(basename "$f" .asm)
-        s19=$OUT/rt-$(basename "$f" .asm).s19
-        if ! assemble "$f" "$s19"; then bad "$name" "lwasm failed"; cat "$s19.err"; continue; fi
-        "$SIM" "$s19" </dev/null >"$s19.stdout" 2>"$s19.stderr"
-        echo "rc=$?" >>"$s19.stdout"
-        check_diff "$name" "$s19.stdout" "${f%.asm}.out" && ok
+        name=rt/$(basename "$f" .s)
+        [ "$name" = rt/harness ] && continue
+        base=$OUT/rt-$(basename "$f" .s)
+        if ! "$AS09" -o "$base.o" -l "$base.lst" "$f" >"$base.err" 2>&1; then
+            bad "$name" "as09 failed"; cat "$base.err"; continue
+        fi
+        if grep -qE '^[[:space:]]+EXPORT[[:space:]].*PLM_MAIN' "$f"; then
+            objs=(-Cplm "$base.o" -lhooks -lplm)
+        else
+            objs=("$OUT/rt-harness.o" "$base.o" -lplm -lhooks)
+        fi
+        if ! "$LD09" -T0100 -L"$ROOT/runtime" -L"$ROOT/runtime/sim" -o "$base.out" "${objs[@]}" \
+                >"$base.err" 2>&1 ||
+            ! "$OBJCOPY09" -O srec "$base.out" "$base.s19" >>"$base.err" 2>&1; then
+            bad "$name" "link failed"; cat "$base.err"; continue
+        fi
+        # ld09's warnings (such as a symbol imported in the wrong segment)
+        if [ -s "$base.err" ]; then
+            bad "$name" "link warnings"; cat "$base.err"; continue
+        fi
+        "$SIM" "$base.s19" </dev/null >"$base.stdout" 2>"$base.stderr"
+        echo "rc=$?" >>"$base.stdout"
+        check_diff "$name" "$base.stdout" "${f%.s}.out" && ok
     done
 }
 

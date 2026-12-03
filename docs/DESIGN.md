@@ -37,10 +37,12 @@ Makefile  README.md  CLAUDE.md  TODO (plans)  LICENSE (MIT)  plm09.spec (Fedora 
 src/      main.c util.[ch] lexer.[ch] ast.[ch] parser.[ch] symtab.[ch] sema.[ch] codegen.[ch]
 runtime/  plm_crt0.asm  plm_crt0_os9.asm  plm_rt.asm (RT_MUL16, RT_DIV16)
           sim/ coco/ os9/ flex/ example/  plm_hooks.asm   (chosen with -I)
+          crt0.s mul16.s div16.s copy.s time.s parity.s, sim/hooks.s: the same for as09/ld09
+            (make builds crtplm.o, libplm.a and sim/libhooks.a in place; see "Runtime libraries")
           plm09.link (lwlink script for --obj programs: code at $0100, data, bss; entry RT_START)
           coco/plm09.link (the same for the CoCo: code at $0E00, Disk BASIC's graphics pages)
 tests/    run_tests.sh
-          rt/*.asm+.out, rt/harness.inc (the runtime called from assembly, with check macros)
+          rt/*.s+.out, rt/harness.s (the runtime libraries called from assembly, with check routines)
           lex/*.plm+.tok  parse/*.plm+.ast  err/*.plm+.err
           run/*.plm+.out[+.rc][+.in]
           obj/NAME/main.plm + other modules + main.out[+.rc][+.in] (--obj programs)
@@ -60,7 +62,7 @@ docs/     DESIGN.md  plmc09.md/.pdf  tex/footnotehyper.sty
 
 | Target | Effect |
 |---|---|
-| `all` | builds `build/plmc09` with `-std=c11 -Wall -Wextra $(WERROR) $(CPPFLAGS) $(CFLAGS)` and `$(LDFLAGS)`; `CFLAGS` (default `-O2 -g`) and `LDFLAGS` can be replaced, as rpmbuild does, and `WERROR` (default `-Werror`) is emptied by the spec; `VERSION` (0.6.0) becomes `PLM09_VERSION`, printed by `--version` |
+| `all` | builds the runtime libraries (`make runtime`: as09 and ar09, `AS09`/`AR09`) and `build/plmc09` with `-std=c11 -Wall -Wextra $(WERROR) $(CPPFLAGS) $(CFLAGS)` and `$(LDFLAGS)`; `CFLAGS` (default `-O2 -g`) and `LDFLAGS` can be replaced, as rpmbuild does, and `WERROR` (default `-Werror`) is emptied by the spec; `VERSION` (0.6.0) becomes `PLM09_VERSION`, printed by `--version` |
 | `install` | copies `plmc09` to `$(DESTDIR)$(BINDIR)` and its man page to `$(DESTDIR)$(MANDIR)/man1`, and `runtime/` to `$(DESTDIR)$(DATADIR)/plm09/runtime`; `BINDIR` defaults to `$(PREFIX)/bin`, `MANDIR` to `$(PREFIX)/share/man`, `DATADIR` to `$(PREFIX)/share`, `PREFIX` to `/usr/local` |
 | `rpm`, `srpm` | `git archive` of the tag `v$(VERSION)` (HEAD if there is none yet; the same files as GitHub's release archive, the spec's `Source0`) to `build/rpm/SOURCES/plm09-$(VERSION).tar.gz`, and `plm09-$(VERSION)-datadir.patch` (a copy of the tarball's README, plmc09.md and plmc09.1 converted by `tools/rpmdocs.py $(rpm --eval %{_datadir})`, diffed against the original), then (for `rpm`, after removing earlier builds' `RPMS` and `SRPMS`) `rpmbuild -ba`/`-bs plm09.spec` with `_topdir` `build/rpm`; the spec applies the patch, checks it names `%{_datadir}/plm09/runtime`, rebuilds the PDFs (`make -B docs`, hence its pandoc and TeX BuildRequires), and `%check` runs rt, man, lex, parse, err, run, obj and fuzz (with sim6809 from its BuildRequires) |
 | `test` | runs the suites rt, man, lex, parse, err, run, coco, xroar, os9, nitros9, flex, dragonflex, simon6809, kswichit, searle6809, fuzz |
@@ -70,9 +72,9 @@ docs/     DESIGN.md  plmc09.md/.pdf  tex/footnotehyper.sty
 | `fuzz-test N=200` | the fuzz suite, with N seeds |
 | `run F=x.plm` | compile, assemble and run one program |
 | `docs` | build `docs/*.pdf` from the Markdown (pandoc + xelatex) |
-| `clean` | remove `build/` |
+| `clean` | remove `build/` and the runtime libraries' objects |
 
-**CI.** `.github/workflows/ci.yml`: `make test` with gcc and clang in a `fedora:44` container (lwtools from Fedora), against sim6809 built from its master; xroar, nitros9, dragonflex, simon6809 and searle6809 skip there.
+**CI.** `.github/workflows/ci.yml`: `make test` with gcc and clang in a `fedora:44` container (lwtools from Fedora), against sim6809 and bcc09's as09, ar09, ld09 and objcopy09 built from their masters; xroar, nitros9, dragonflex, simon6809 and searle6809 skip there.
 
 **Test pipeline** (the `run` suite)
 ```
@@ -398,6 +400,25 @@ The file becomes an OS-9 module:
 
 **What the protection doesn't catch.** With under 256 bytes of data, a variable reference that lost its `,U` would still work, because lwasm assembles it as direct-page addressing and OS-9's DP is the data page. The os9 suite therefore also checks the generated text for `JSR`/`JMP` and for variable operands without `,U`.
 
+## Runtime libraries (as09/ld09)
+
+plm09 is moving from lwtools to bcc09's tools (https://github.com/retrotinker/bcc09): `as09`, `ar09`, `ld09` and `objcopy09`. In order: codegen changes that don't depend on the assembler (done: AT aliases after their targets, INITIAL AT an alias written in place); the runtime and hooks as ld09 libraries (started: the core and the sim hooks); an as09 emitter, with the suites moved over one target at a time; OS-9 last. Until a target moves, its lwasm files (`plm_*.asm`) stay beside the new ones for the current output.
+
+**The libraries** are built in place by `make` (`make runtime`), so `-L runtime -L runtime/TARGET` finds them in the source tree as in the installed one:
+- `crtplm.o` from `crt0.s`: the start-up code, linked first by `ld09 -Cplm`. It is the only `ENTRY` (`RT_START`); `RT_ENTRYS` is in the BSS.
+- `libplm.a`: one module per routine (`mul16`, `div16`, `copy`, `time`, `parity`), so ld09 links only those a program uses. This replaces lwasm's `RT_NEED_*` conditionals.
+- `TARGET/libhooks.a` from `TARGET/hooks.s`, one module, always linked (crt0 needs `PLM_EXIT`). It exports `RT_STACKTOP`, `RT_CYCLES100` and `RT_TIMEK` = (`RT_CYCLES100` − 4) / 8, which `time.s` imports: as09 can't compute with an imported symbol, and an `EQU` can't refer forward.
+- A program links as `ld09 -T0100 -Lruntime -Lruntime/sim -Cplm prog.o -lhooks -lplm`, then `objcopy09 -O srec`. A library is searched only for what is undefined when it is read; `-lhooks -lplm` works because the hooks module is already loaded when `time.o` asks for `RT_TIMEK` (the rt tests without crt0 link `-lplm -lhooks`).
+
+**as09 and ld09 facts** (from the investigation, December 2026), which the emitter will have to follow:
+- No `-I`: `INCLUDE` is relative to the current directory. Hence libraries chosen by `-L` instead of hooks chosen by `-I`.
+- No `IFDEF`/`IFNDEF`, no `PRAGMA`, no `MOD`/`EMOD`/`FCS`; `END label` is rejected (the entry is `ENTRY` or the link script's).
+- An `EQU` that refers forward fails ("label moved in last pass"): as09 has two passes and no `-O`.
+- In an object file `ORG` needs an absolute address and only moves the location counter within the segment: fixed addresses (INITIAL AT a number, `--vectors`) need linker-script sections.
+- A label can't be a register name (`X`, `D`, ...). `IMPORT` belongs in the segment the symbol is defined in, or ld09 warns. `-L` and `-T` take their argument attached (`-Lruntime`).
+- `SETDP 0` gives direct addressing for known page-0 addresses, as lwasm's does; plmc09's generated code is the same size as under lwasm.
+- `objcopy09` writes S-records, CoCo `.BIN` (decb), FLEX `.CMD`, OS-9 modules (header, name and CRC; see bcc09's `libc/os9/crt0.s` for copying the data image) and cassette images, so `srec2flex` and `lwlink -f decb` won't be needed.
+
 ## Targets (runtime/*/plm_hooks.asm)
 All five provide `PUTCH`, `PUTDEC`, `GETCH` and `EXIT`.
 
@@ -441,7 +462,7 @@ The programs run in sim6809, and FLEX commands are made by srec2flex. Both were 
 ## Test suites
 | Suite | Contents |
 |---|---|
-| rt | the runtime from assembly with `tests/rt/harness.inc`: `muldiv` (RT_MUL16/RT_DIV16 edge cases, Y and U preserved) and `hooks` (crt0 and the sim hooks through the EXTERNAL ABI) |
+| rt | the runtime libraries from assembly, assembled by as09 and linked by ld09 at $0100 (any ld09 warning fails the test): with `crtplm.o` and the sim hooks if the test exports `PLM_MAIN`, otherwise with the check harness `tests/rt/harness.s` (adapted from sim6809's lwasm harness, without its ALU tables). `muldiv` (RT_MUL16/RT_DIV16 edge cases, Y and U preserved), `misc` (RT_COPY, RT_PARITY, and RT_TIME's cycles from sim6809's counter: exactly 3 × 104 more for TIME(3) than TIME(0)) and `hooks` (crtplm.o and the sim hooks through the EXTERNAL ABI) |
 | man | `docs/man/plmc09.1` formats without warnings (`groff -man -ww -z`) and names every option its program's `--help` lists |
 | lex, parse | `--tokens` / `--ast` golden files |
 | err | programs that must fail; the `.err` file holds the expected message, with position |

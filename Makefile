@@ -17,22 +17,55 @@ PLMC := $(BUILD)/plmc09
 # srec2flex, both from the sim6809 project (https://github.com/retrotinker/sim6809)
 SIM6809   ?= sim6809
 SREC2FLEX ?= srec2flex
-export SIM6809 SREC2FLEX
+# the runtime libraries are built, and programs assembled and linked, with
+# bcc09's tools (https://github.com/retrotinker/bcc09)
+AS09      ?= as09
+AR09      ?= ar09
+LD09      ?= ld09
+OBJCOPY09 ?= objcopy09
+export SIM6809 SREC2FLEX AS09 LD09 OBJCOPY09
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 MANDIR ?= $(PREFIX)/share/man
 DATADIR ?= $(PREFIX)/share
-RUNTIME_DIRS := $(sort $(dir $(wildcard runtime/*/plm_hooks.asm)))
+RUNTIME_DIRS := $(sort $(dir $(wildcard runtime/*/plm_hooks.asm runtime/*/hooks.s)))
+
+# the runtime for ld09, built in place so that -L runtime -L runtime/TARGET
+# finds it in the source tree as in the installed one: crtplm.o (the
+# start-up code, ld09 -Cplm), libplm.a (one module per routine, so ld09
+# links only those a program uses) and each target's libhooks.a
+RT_MODULES := mul16 div16 copy time parity
+RT_LIB_OBJS := $(RT_MODULES:%=runtime/%.o)
+HOOK_LIBS := $(patsubst %/hooks.s,%/libhooks.a,$(wildcard runtime/*/hooks.s))
+RUNTIME_LIBS := runtime/crtplm.o runtime/libplm.a $(HOOK_LIBS)
 MANPAGES := docs/man/plmc09.1
 
 N ?= 200
 OS9N ?= 25
 FLEXN ?= 25
 
-.PHONY: all install rpm srpm docs test man-test rt-test lex-test parse-test err-test run-test obj-test coco-test xroar-test os9-test nitros9-test flex-test dragonflex-test simon6809-test kswichit-test searle6809-test fuzz-test run clean
+.PHONY: all runtime install rpm srpm docs test man-test rt-test lex-test parse-test err-test run-test obj-test coco-test xroar-test os9-test nitros9-test flex-test dragonflex-test simon6809-test kswichit-test searle6809-test fuzz-test run clean
 
-all: $(PLMC)
+all: $(PLMC) runtime
+
+runtime: $(RUNTIME_LIBS)
+
+runtime/crtplm.o: runtime/crt0.s
+	$(AS09) -o $@ $<
+
+runtime/%.o: runtime/%.s
+	$(AS09) -o $@ $<
+
+runtime/libplm.a: $(RT_LIB_OBJS)
+	rm -f $@
+	$(AR09) rc $@ $^
+
+runtime/%/libhooks.a: runtime/%/hooks.o
+	rm -f $@
+	$(AR09) rc $@ $^
+
+.SECONDARY: $(HOOK_LIBS:libhooks.a=hooks.o)
 
 $(PLMC): $(PLMC_OBJS)
 	$(CC) $(ALL_CFLAGS) $(LDFLAGS) -o $@ $^
@@ -57,10 +90,12 @@ install: all
 	install -m 755 $(PLMC) $(DESTDIR)$(BINDIR)
 	install -m 644 $(MANPAGES) $(DESTDIR)$(MANDIR)/man1
 	install -d $(DESTDIR)$(DATADIR)/plm09/runtime
-	install -m 644 runtime/*.asm runtime/*.link $(DESTDIR)$(DATADIR)/plm09/runtime
+	install -m 644 runtime/*.asm runtime/*.link runtime/*.s runtime/crtplm.o runtime/libplm.a \
+		$(DESTDIR)$(DATADIR)/plm09/runtime
 	for d in $(RUNTIME_DIRS); do \
 		install -d $(DESTDIR)$(DATADIR)/plm09/$$d && \
-		install -m 644 $$d*.asm $$(ls $$d*.link 2>/dev/null) $(DESTDIR)$(DATADIR)/plm09/$$d || exit 1; \
+		install -m 644 $$(ls $$d*.asm $$d*.s $$d*.link $$d*.a 2>/dev/null) \
+			$(DESTDIR)$(DATADIR)/plm09/$$d || exit 1; \
 	done
 
 # Fedora RPMs, in build/rpm.  The tarball is the release tag v$(VERSION),
@@ -136,3 +171,4 @@ docs/%.pdf: docs/%.md docs/tex/footnotehyper.sty
 
 clean:
 	rm -rf $(BUILD)
+	rm -f runtime/*.o runtime/*.a runtime/*/*.o runtime/*/*.a

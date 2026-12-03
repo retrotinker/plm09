@@ -1,11 +1,13 @@
 ; runtime RT_MUL16 / RT_DIV16 against a table of edge cases
 ; (expected values computed by Python when this file was written).
 ; Each vector: X, D, X*D, X/D, X MOD D.  Also checks Y and U survive.
-	INCLUDE	harness.inc
-	INCLUDE	"plm_rt.asm"
-
-VP	FDB	0
-VN	FCB	0
+	.TEXT
+	EXPORT	MAIN
+	IMPORT	TBEGIN,TEND,REPORT,PUTS,PUTNL,DONE
+	IMPORT	RT_MUL16,RT_DIV16
+	.DATA
+	IMPORT	T_NUM		; (imported where the harness has it)
+	.TEXT
 
 MAIN	LDX	#N_MUL
 	JSR	TBEGIN
@@ -70,9 +72,9 @@ CHKYU1	JSR	REPORT
 	PULS	X
 CHKYU2	RTS
 
-N_MUL	FCN	"RT_MUL16"
-N_DIV	FCN	"RT_DIV16"
-N_YU	FCC	" Y/U clobbered"
+N_MUL	.ASCIZ	"RT_MUL16"
+N_DIV	.ASCIZ	"RT_DIV16"
+N_YU	.ASCIZ	" Y/U clobbered"
 	FCB	10,0
 ; X D  X*D  X/D  X MOD D (with X/0 = $FFFF rem X)
 RT_VEC	FCB	22
@@ -98,4 +100,7 @@ RT_VEC	FCB	22
 	FDB	$0007,$3039,$518F,$0000,$0007
 	FDB	$FFFF,$8000,$8000,$0001,$7FFF
 	FDB	$7FFF,$FFFF,$8001,$0000,$7FFF
-	END	H_START
+
+	.BSS
+VP	RMB	2
+VN	RMB	1

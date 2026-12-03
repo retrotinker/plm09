@@ -1,8 +1,8 @@
-; crt0 + sim hooks used the way compiled code uses them (EXTERNAL ABI:
+; crtplm.o + the sim hooks (libhooks.a) used the way compiled code uses them (EXTERNAL ABI:
 ; arguments pushed as words, last one also in D, caller pops).
-	PRAGMA	6809
-	ORG	$0100
-	INCLUDE	"plm_crt0.asm"
+	.TEXT
+	EXPORT	PLM_MAIN
+	IMPORT	PUTCH,PUTDEC,GETCH,EXIT
 PLM_MAIN	LDD	#'H
 	PSHS	D
 	JSR	PUTCH
@@ -28,6 +28,3 @@ PLM_MAIN	LDD	#'H
 	JSR	EXIT
 	LEAS	2,S
 	RTS
-	INCLUDE	"plm_rt.asm"
-	INCLUDE	"plm_hooks.asm"
-	END	RT_START

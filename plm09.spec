@@ -36,6 +36,8 @@ BuildRequires:  texlive-unicode-math
 BuildRequires:  texlive-url
 BuildRequires:  texlive-xcolor
 BuildRequires:  texlive-xurl
+# as09 and ar09, for the runtime libraries
+BuildRequires:  bcc09
 # for %%check
 BuildRequires:  lwtools
 BuildRequires:  sim6809 >= 1.1.0
@@ -71,7 +73,7 @@ make -B docs
 %make_install PREFIX=%{_prefix} BINDIR=%{_bindir} MANDIR=%{_mandir} DATADIR=%{_datadir} WERROR=
 
 %check
-# the suites that need nothing beyond lwasm, python3 and groff
+# the suites that need nothing beyond lwasm, bcc09, sim6809, python3 and groff
 make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuzz-test
 
 %files

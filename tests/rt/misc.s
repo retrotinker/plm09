@@ -1,0 +1,91 @@
+; runtime RT_COPY, RT_PARITY and RT_TIME (with the sim hooks' RT_TIMEK),
+; each from its own module of libplm.a, which ld09 links only because
+; this test uses it.
+	.TEXT
+	EXPORT	MAIN
+	IMPORT	TBEGIN,TEND,CHKA,CHKD,DONE
+	IMPORT	RT_COPY,RT_PARITY,RT_TIME
+SIM_CYC	EQU	$FF0C		; cycle counter; reading $FF0C latches it
+
+MAIN	LDX	#N_COPY
+	JSR	TBEGIN
+	LDU	#$2468
+	LDX	#SRC
+	LDY	#DST
+	LDD	#5
+	JSR	RT_COPY
+	CMPX	#SRC+5		; X and Y end past the bytes
+	BNE	CBAD
+	CMPY	#DST+5
+	BNE	CBAD
+	CMPU	#$2468
+	BNE	CBAD
+	LDA	#1
+	BRA	CEND
+CBAD	CLRA
+CEND	JSR	CHKA
+	FCB	1
+	LDD	DST
+	JSR	CHKD
+	FDB	$0102
+	LDD	DST+2
+	JSR	CHKD
+	FDB	$0304
+	LDA	DST+4
+	JSR	CHKA
+	FCB	$05
+	LDA	DST+5		; not copied
+	JSR	CHKA
+	FCB	$EE
+	JSR	TEND
+
+	LDX	#N_PAR
+	JSR	TBEGIN
+	LDX	#PVEC
+PL	LDB	,X+
+	JSR	RT_PARITY
+	LDA	#1		; 1 if B is right
+	CMPB	,X+
+	BEQ	PL1
+	CLRA
+PL1	JSR	CHKA
+	FCB	1
+	CMPX	#PEND
+	BNE	PL
+	JSR	TEND
+
+	LDX	#N_TIME
+	JSR	TBEGIN
+	CLRB			; TIME(0) returns at once
+	BSR	TIMEIT
+	STD	BASE
+	LDB	#3		; each unit: 8 * RT_TIMEK + 8 = 104 cycles
+	BSR	TIMEIT
+	SUBD	BASE
+	JSR	CHKD
+	FDB	312
+	JSR	TEND
+	JMP	DONE
+
+; D = the cycles of JSR RT_TIME with B units (low 16 bits)
+TIMEIT	LDA	SIM_CYC
+	LDX	SIM_CYC+2
+	STX	T0
+	JSR	RT_TIME
+	LDA	SIM_CYC
+	LDD	SIM_CYC+2
+	SUBD	T0
+	RTS
+
+N_COPY	.ASCIZ	"RT_COPY"
+N_PAR	.ASCIZ	"RT_PARITY"
+N_TIME	.ASCIZ	"RT_TIME"
+SRC	FCB	1,2,3,4,5,$99
+; B, PARITY(B)
+PVEC	FCB	0,$FF,1,0,3,$FF,7,0,$FF,$FF,$80,0,$81,$FF,$FE,0
+PEND
+
+	.DATA
+DST	FCB	0,0,0,0,0,$EE
+BASE	FDB	0
+T0	FDB	0

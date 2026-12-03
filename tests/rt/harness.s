@@ -1,28 +1,24 @@
-; Shared harness for sim6809 self-tests.
+; Check harness for the runtime tests (as09), linked with each test that
+; doesn't use the start-up code.  Adapted from sim6809's lwasm harness.
 ;
-; A test file INCLUDEs this, defines MAIN, and ends with "END H_START".
-; MAIN runs with S=$8000 and finishes with JMP DONE, which exits with
-; status = total number of failed checks.
+; A test module exports MAIN, which runs with S=$8000 and finishes with
+; JMP DONE: that exits with status = total number of failed checks.
 ;
 ; Check groups:  LDX #name / JSR TBEGIN ... checks ... JSR TEND
 ;   prints "OK name" if every check in the group passed, otherwise one
 ;   "FAIL name #nn ..." line per failed check (nn = check number, hex,
 ;   counting from 00 within the group).
+	.TEXT
+	ENTRY	H_START
+	EXPORT	PUTS,PUTNL,PUTSP,PUTHEX,PUTHEX16
+	EXPORT	TBEGIN,TEND,REPORT,CHKA,CHKD,DONE,T_NUM
+	IMPORT	MAIN
 IO_PUTCH	EQU	$FF00
-IO_GETCH	EQU	$FF01
 IO_EXIT	EQU	$FF02
-IO_DEC	EQU	$FF04
 
-	PRAGMA	6809
-	ORG	$1000
 H_START	LDS	#$8000
 	CLR	H_FAILS
 	JMP	MAIN
-
-H_FAILS	FCB	0		; failures in whole file
-T_NAME	FDB	0		; current group name
-T_NUM	FCB	0		; check number within group
-T_BAD	FCB	0		; failures within group
 
 ; ---------------------------------------------------------------- output
 ; All output routines preserve every register except CC.
@@ -133,95 +129,6 @@ CHKD	PSHS	X
 CHKD1	INC	T_NUM
 	PULS	X,PC
 
-; ---------------------------------------------------- table-driven ALU tests
-; RUN8:  X = table, Y = op routine.  Table: count byte, then 6-byte vectors
-;        A_in, M, CC_in, A_expected, CC_expected, CC_mask.
-;        The routine is entered with A = A_in, CC = CC_in, X -> vector, so
-;        it can reach M as 1,X; it must leave the result in A, flags in CC.
-; RUN16: same with 9-byte vectors D_in(2), M(2), CC_in, D_expected(2),
-;        CC_expected, CC_mask; M is at 2,X.
-R_CNT	FCB	0
-R_RES	FDB	0
-R_CC	FCB	0
-
-RUN8	PSHS	X,Y
-	LDB	,X+
-	STB	R_CNT
-RUN8L	LDA	2,X
-	PSHS	A
-	LDA	,X
-	PULS	CC
-	JSR	,Y
-	PSHS	CC
-	STA	R_RES
-	PULS	A
-	STA	R_CC
-	LDA	R_RES
-	CMPA	3,X
-	BNE	RUN8B
-	LDA	R_CC
-	ANDA	5,X
-	CMPA	4,X
-	BEQ	RUN8N
-RUN8B	BSR	RBAD8
-RUN8N	INC	T_NUM
-	LEAX	6,X
-	DEC	R_CNT
-	BNE	RUN8L
-	PULS	X,Y,PC
-
-RBAD8	JSR	REPORT
-	PSHS	X
-	LDX	#S_GOT
-	JSR	PUTS
-	LDA	R_RES
-	JSR	PUTHEX
-	LDX	#S_CC
-	JSR	PUTS
-	LDA	R_CC
-	JSR	PUTHEX
-	JSR	PUTNL
-	PULS	X,PC
-
-RUN16	PSHS	X,Y
-	LDB	,X+
-	STB	R_CNT
-RUN16L	LDA	4,X
-	PSHS	A
-	LDD	,X
-	PULS	CC
-	JSR	,Y
-	PSHS	CC
-	STD	R_RES
-	PULS	A
-	STA	R_CC
-	LDD	R_RES
-	CMPD	5,X
-	BNE	RUN16B
-	LDA	R_CC
-	ANDA	8,X
-	CMPA	7,X
-	BEQ	RUN16N
-RUN16B	BSR	RBAD16
-RUN16N	INC	T_NUM
-	LEAX	9,X
-	DEC	R_CNT
-	BNE	RUN16L
-	PULS	X,Y,PC
-
-RBAD16	JSR	REPORT
-	PSHS	X
-	LDX	#S_GOT
-	JSR	PUTS
-	LDD	R_RES
-	JSR	PUTHEX16
-	LDX	#S_CC
-	JSR	PUTS
-	LDA	R_CC
-	JSR	PUTHEX
-	JSR	PUTNL
-	PULS	X,PC
-
 DONE	LDA	H_FAILS
 	STA	IO_EXIT
 	BRA	*
@@ -236,3 +143,9 @@ S_GOT	FCC	" got "
 	FCB	0
 S_CC	FCC	" cc "
 	FCB	0
+
+	.DATA
+H_FAILS	FCB	0		; failures in whole file
+T_NAME	FDB	0		; current group name
+T_NUM	FCB	0		; check number within group
+T_BAD	FCB	0		; failures within group

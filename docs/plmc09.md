@@ -2201,7 +2201,7 @@ group of instructions.
 | `dragonflex` | the `run` programs (except those needing compiler options or input) as commands on real FLEX: Compusense FLEX for the Dragon 64, booted under XRoar, with each program's printer output compared. Uses `$FLEX_DISK`; skipped if it or XRoar is missing. See [FLEX] |
 | `flex` | every `run` program (except those needing compiler options) plus 25 fuzz programs as FLEX commands (`srec2flex`), run by `sim6809 --flex`, which emulates the FLEX DOS entry points and protects FLEX's memory |
 | `nitros9` | the `run` programs as modules on a NitrOS-9 Level 2 disk, booted on an emulated CoCo 3 under XRoar, with each program's output compared. Uses `$NITROS9_DISK` (a bootable NitrOS-9 Level 2 disk image) and `$COCO3_ROM`; skipped if they, XRoar or toolshed are missing |
-| `rt` | the runtime's 16-bit multiply and divide on edge cases, and crt0 with the sim hooks called through the EXTERNAL ABI, from assembly with hand-checked results |
+| `rt` | the runtime libraries for ld09, from assembly (as09) with hand-checked results: the 16-bit multiply and divide on edge cases, `RT_COPY`, `RT_PARITY` and `RT_TIME` (its cycles, exactly), and `crtplm.o` with the sim hooks called through the EXTERNAL ABI |
 
 # Source code
 
@@ -2214,3 +2214,4 @@ group of instructions.
 | `src/codegen.c` | assembly output |
 | `runtime/plm_crt0.asm`, `plm_crt0_os9.asm`, `plm_rt.asm` | startup code (normal and OS-9), 16-bit multiply and divide |
 | `runtime/*/plm_hooks.asm` | hooks for the simulator, the CoCo, OS-9, and the ACIA template |
+| `runtime/*.s`, `runtime/sim/hooks.s` | the runtime and the sim hooks for bcc09's as09 and ld09: `crtplm.o`, `libplm.a`, `sim/libhooks.a` (built by `make`; plmc09's output doesn't use them yet) |
