@@ -1,7 +1,8 @@
 ; plm09 hooks template for real 6809 hardware.
 ;
-; Copy this directory, adjust the EQUs and routines for your board, and
-; assemble with  -I runtime -I <your copy>  instead of -I runtime/sim.
+; Copy this file, adjust the EQUs and routines for your board, assemble it
+; (as09 -o hooks.o hooks.s) and link it in place of -lhooks:
+;     ld09 -T0100 -Lruntime -o prog.out -Cplm prog.o hooks.o -lplm
 ; This example drives an MC6850 ACIA, as found on many 6809 single-board
 ; computers.  It is checked to assemble but cannot run in sim6809.
 ;
@@ -9,18 +10,19 @@
 ; pushed left to right (last argument at 2,S, above the return address);
 ; the last argument is also in D on entry.  The caller removes the
 ; arguments.  Return BYTE results in B, ADDRESS results in D.  Hooks may
-; change any register except S.  The routines here are included after
-; plm_rt.asm, so RT_DIV16 / RT_MUL16 are available.
+; change any register except S.  They may call the runtime's routines
+; (RT_DIV16, RT_MUL16), which ld09 links from libplm.a.
 
-	IFNDEF	ACIA_BASE
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT,PLM_SETINT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT
+	IMPORT	RT_DIV16
+
 ACIA_BASE	EQU	$A000		; control/status register; data at +1
-	ENDC
-	IFNDEF	RT_STACKTOP
 RT_STACKTOP	EQU	$8000		; stack grows down from here (top of RAM)
-	ENDC
-	IFNDEF	RT_CYCLES100
 RT_CYCLES100	EQU	100		; TIME: E clock cycles in 100 us (1 MHz)
-	ENDC
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 ACIA_STAT	EQU	ACIA_BASE
 ACIA_DATA	EQU	ACIA_BASE+1
 

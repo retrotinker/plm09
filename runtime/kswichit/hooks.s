@@ -2,8 +2,10 @@
 ; kswichit.net/6809/6809.htm) with its monitor (version 3 or later).
 ;
 ; Build and run:
-;     plmc09 --org 0200H -o prog.asm prog.plm
-;     lwasm -9 -f srec -I runtime -I runtime/kswichit -o prog.s19 prog.asm
+;     plmc09 -o prog.s prog.plm
+;     as09 -o prog.o prog.s
+;     ld09 -T0200 -Lruntime -Lruntime/kswichit -o prog.out -Cplm prog.o -lhooks -lplm
+;     objcopy09 -O srec prog.out prog.s19
 ;     (press LOAD on the kit and send prog.s19 over the serial port, 19200
 ;     bit/s 8N1 with a 1 ms delay after each character; then GO runs it
 ;     from $0200.  When it ends, the kit shows the user registers again,
@@ -24,8 +26,15 @@
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT,PLM_SETINT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT
+	IMPORT	RT_DIV16
+
 RT_STACKTOP	EQU	$7000		; below the monitor's variables and stack
 RT_CYCLES100	EQU	123		; TIME: 1.2288 MHz
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 
 ACIA_STAT	EQU	$A000		; status (read), control (write)
 ACIA_DATA	EQU	$A001
@@ -131,4 +140,6 @@ PLM_SETINT1	LDA	#$7E		; JMP extended
 	PULS	CC,PC
 
 KIT_VECS	FDB	$7FF0,$7FF6,$7FF3
+
+	.DATA
 KIT_SAVE	FCB	0,0,0,0,0,0,0,0,0,0,0,0	; per vector: old instruction, saved flag

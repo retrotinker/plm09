@@ -36,23 +36,25 @@ BuildRequires:  texlive-unicode-math
 BuildRequires:  texlive-url
 BuildRequires:  texlive-xcolor
 BuildRequires:  texlive-xurl
-# as09 and ar09, for the runtime libraries
+# as09 and ar09, for the runtime libraries; ld09 and objcopy09 for %%check
 BuildRequires:  bcc09
 # for %%check
 BuildRequires:  lwtools
 BuildRequires:  sim6809 >= 1.1.0
 BuildRequires:  python3
 BuildRequires:  groff-base
-# plmc09's output is assembled with lwasm
+# plmc09's output is assembled and linked with bcc09's as09 and ld09,
+# except OS-9 modules (--os9), which lwasm assembles
+Requires:       bcc09
 Requires:       lwtools
-# runs programs built with the runtime/sim hooks, and makes FLEX commands
-# (srec2flex); both were part of this package before 0.5.0
+# runs programs built with the runtime/sim hooks (it was part of this
+# package before 0.5.0)
 Recommends:     sim6809
 
 %description
 plm09 is a compiler for PL/M-80, plmc09, that emits Motorola 6809 assembly
-language for lwasm, together with the startup code, runtime routines and
-hooks for several targets (the sim6809 simulator, the Tandy Color Computer,
+language for bcc09's as09 and ld09 (lwasm for OS-9 modules), together with
+the startup code, runtime libraries and hooks for several targets (the sim6809 simulator, the Tandy Color Computer,
 OS-9 and NitrOS-9, FLEX 9 and small 6809 boards).
 
 The sim6809 simulator and srec2flex, formerly part of plm09, are now the
@@ -73,7 +75,7 @@ make -B docs
 %make_install PREFIX=%{_prefix} BINDIR=%{_bindir} MANDIR=%{_mandir} DATADIR=%{_datadir} WERROR=
 
 %check
-# the suites that need nothing beyond lwasm, bcc09, sim6809, python3 and groff
+# the suites that need nothing beyond bcc09, lwasm, sim6809, python3 and groff
 make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuzz-test
 
 %files

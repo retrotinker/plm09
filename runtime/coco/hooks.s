@@ -2,8 +2,10 @@
 ;
 ; Build and run (the program must not load below $0E00: $0100-$0111 holds
 ; BASIC's RAM interrupt vectors):
-;     plmc09 --org 3000H -o prog.asm prog.plm
-;     lwasm -9 -f decb -I runtime -I runtime/coco -o PROG.BIN prog.asm
+;     plmc09 -o prog.s prog.plm
+;     as09 -o prog.o prog.s
+;     ld09 -T3000 -Lruntime -Lruntime/coco -o prog.out -Cplm prog.o -lhooks -lplm
+;     objcopy09 -O decb prog.out PROG.BIN
 ;     CLEAR 200,&H2FFF : LOADM"PROG" : EXEC
 ;
 ; The program runs on BASIC's stack (RT_STACKTOP = 0) with DP = 0, as the
@@ -11,12 +13,22 @@
 ; Output goes through the ROM's CHROUT, so it follows DEVNUM (the screen
 ; unless redirected); input comes from the keyboard through POLCAT.
 ;
-; Hook ABI: see README.  Arguments arrive as 16-bit words, the last one
-; also in D; BYTE results in B, ADDRESS results in D; any register but S
-; may be changed.
+; Hook ABI: see the plmc09 manual.  Arguments arrive as 16-bit words, the
+; last one also in D; BYTE results in B, ADDRESS results in D; any register
+; but S may be changed.
+
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT,PLM_SETINT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT,CLS
+	IMPORT	RT_DIV16
+	.DATA
+	IMPORT	RT_ENTRYS	; (crtplm.o has it with its data)
+	.TEXT
 
 RT_STACKTOP	EQU	0		; keep BASIC's stack
 RT_CYCLES100	EQU	89		; TIME: 0.895 MHz (179 after POKE &HFFD7,0)
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 
 ROM_POLCAT	EQU	$A000		; vector: poll keyboard; A = key, Z set if none
 ROM_CHROUT	EQU	$A002		; vector: output A to device DEVNUM
@@ -124,4 +136,6 @@ PLM_SETINT1	LDA	#$7E		; JMP extended
 	PULS	CC,PC
 
 COCO_VECS	FDB	$010C,$010F,$0109
+
+	.DATA
 COCO_SAVE	FCB	0,0,0,0,0,0,0,0,0,0,0,0	; per vector: old JMP, saved flag

@@ -1,0 +1,4 @@
+/* INITIAL AT a number: only the main module stores the values at start-up */
+T: DO;
+DECLARE B BYTE AT (0FF00H) INITIAL (1);
+END T;

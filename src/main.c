@@ -1,4 +1,4 @@
-/* plmc09: PL/M (tiny core) to 6809 lwasm compiler -- driver */
+/* plmc09: PL/M (tiny core) to 6809 assembly compiler -- driver */
 #include "ast.h"
 #include "codegen.h"
 #include "lexer.h"
@@ -16,12 +16,10 @@ static void usage(FILE *f)
 {
     fprintf(f,
             "usage: plmc09 [options] file.plm\n"
-            "  -o FILE       output assembly file (default: stdout)\n"
+            "  -o FILE       output assembly file, for as09 (default: stdout)\n"
             "  -I DIR        look for $INCLUDE files in DIR too\n"
-            "  --org ADDR    load/start address (default $0100)\n"
-            "  --vectors     also emit the reset vector at $FFFE\n"
-            "  --obj         a module for lwasm -f obj, to be linked with lwlink\n"
-            "  --os9         generate a position-independent OS-9 program module\n"
+            "  --vectors     also emit the vector table at $FFF0 (link with vectors.ld)\n"
+            "  --os9         generate a position-independent OS-9 program module (lwasm)\n"
             "  --stack N     with --os9: stack bytes in the data area (default 256)\n"
             "  --name NAME   with --os9: module name (default: the program's name)\n"
             "  --memory N    with --os9: bytes of the data area for MEMORY (default 0)\n"
@@ -76,9 +74,8 @@ static int valid_module_name(const char *s)
 int main(int argc, char **argv)
 {
     const char *path = NULL, *out_path = NULL, *mod_name = NULL;
-    int tokens = 0, ast = 0, vectors = 0, os9 = 0, org_given = 0, stack_given = 0;
-    int memory_given = 0, obj = 0;
-    unsigned long org = 0x100, stack = 256, memory = 0;
+    int tokens = 0, ast = 0, vectors = 0, os9 = 0, stack_given = 0, memory_given = 0;
+    unsigned long stack = 256, memory = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -97,7 +94,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(a, "--os9")) {
             os9 = 1;
         } else if (!strcmp(a, "--obj")) {
-            obj = 1;
+            fatal("--obj is gone (0.7.0): every module is an object for ld09");
         } else if (!strcmp(a, "--name") && i + 1 < argc) {
             mod_name = argv[++i];
             if (!valid_module_name(mod_name))
@@ -115,10 +112,8 @@ int main(int argc, char **argv)
             lex_add_include_dir(argv[++i]);
         } else if (!strcmp(a, "-o") && i + 1 < argc) {
             out_path = argv[++i];
-        } else if (!strcmp(a, "--org") && i + 1 < argc) {
-            if (!parse_addr(argv[++i], &org))
-                fatal("bad --org address '%s'", argv[i]);
-            org_given = 1;
+        } else if (!strcmp(a, "--org")) {
+            fatal("--org is gone (0.7.0): ld09 places the program (ld09 -TADDR)");
         } else if (a[0] != '-' && !path) {
             path = a;
         } else {
@@ -131,11 +126,8 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    if (obj && (os9 || org_given || vectors))
-        fatal("--obj cannot be combined with --os9, --org or --vectors (lwlink places the "
-              "linked program)");
-    if (os9 && (org_given || vectors))
-        fatal("--org and --vectors cannot be used with --os9 (OS-9 modules are position-independent)");
+    if (os9 && vectors)
+        fatal("--vectors cannot be used with --os9 (OS-9 modules are position-independent)");
     if (stack_given && !os9)
         fatal("--stack is only used with --os9");
     if (mod_name && !os9)
@@ -155,11 +147,9 @@ int main(int argc, char **argv)
         return 0;
     }
     sema_pic = os9;
-    sema_obj = obj;
     sema_program(prog);
 
-    CodegenOptions opt = { (unsigned)org, vectors, os9, (unsigned)stack, (unsigned)memory,
-                           mod_name, obj };
+    CodegenOptions opt = { vectors, os9, (unsigned)stack, (unsigned)memory, mod_name };
     FILE *f = stdout;
     if (out_path && !(f = fopen(out_path, "w")))
         fatal("%s: %s", out_path, strerror(errno));

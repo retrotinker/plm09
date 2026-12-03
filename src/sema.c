@@ -28,10 +28,9 @@ int sema_goto_out;  /* some GOTO leaves a procedure */
 int sema_reentrant; /* some procedure is REENTRANT (Y is a frame pointer) */
 Vec sema_public_labels;
 int sema_carry, sema_half, sema_result;
-int sema_uses_copy, sema_uses_time, sema_uses_parity;
+int sema_uses_copy, sema_uses_time, sema_uses_parity, sema_uses_memory;
 Proc *sema_interrupt[INTERRUPTS];
 int sema_pic;       /* compiling an --os9 module */
-int sema_obj;       /* compiling for lwasm -f obj */
 int sema_main;      /* the main module (outer level has statements) */
 Vec sema_public_procs;
 
@@ -77,9 +76,8 @@ static Symbol *lookup(Scope *scope, const char *name, Loc loc)
                  "variable AT the device's address", name);
     if (!sym)
         error_at(loc, "%s is not declared", name);
-    if (sym->predef == PRE_MEMORY && sema_obj)
-        error_at(loc, "MEMORY cannot be used with --obj (the end of the linked program isn't "
-                 "known when a module is compiled)");
+    if (sym->predef == PRE_MEMORY)
+        sema_uses_memory = 1;
     return sym;
 }
 
@@ -591,9 +589,6 @@ static void declare_var(VarDecl *v, Scope *scope)
                      "program (use DATA)");
         if (v->implicit_dim)
             v->dim = count_values(v->init, v->type);
-        if (v->init->kind == INIT_INITIAL && v->at && sema_obj)
-            error_at(v->init->loc, "INITIAL ... AT cannot be used with --obj (the values "
-                     "would need an ORG)");
     }
 
     if (v->st && !v->st->size) {        /* lay out the members (once if factored) */
@@ -640,6 +635,10 @@ static void declare_var(VarDecl *v, Scope *scope)
     }
     if (v->at)                  /* after INITIAL, which may set a (*) dimension */
         place_at(sym, v, scope);
+    /* INITIAL AT a number: PLM_MAIN copies the values there at start-up */
+    if (sym->init == INIT_INITIAL && sym->absolute && !sema_main)
+        error_at(v->init->loc, "INITIAL ... AT a number must be in the main module (the one "
+                 "with statements), which stores the values at start-up");
     if (sema_pic && sym->init == INIT_INITIAL && sym->in_code)
         error_at(v->init->loc, "INITIAL ... AT a DATA variable cannot be used with --os9 "
                  "(DATA is in the module, which is read-only)");
@@ -738,15 +737,15 @@ static void declare_proc(Proc *p, Scope *scope)
                      "parameters", p->name);
         if (sema_pic)
             error_at(p->interrupt_loc, "INTERRUPT procedures cannot be used in an --os9 module");
-        if (sema_obj && !sema_main)
-            error_at(p->interrupt_loc, "an INTERRUPT procedure must be in the main module "
-                     "(the one with statements), which installs it");
         if (n >= INTERRUPTS)
             error_at(p->interrupt_loc, "INTERRUPT %d: the 6809's interrupts are 0 (IRQ), "
                      "1 (FIRQ) and 2 (NMI)", n);
         if (sema_interrupt[n])
             error_at(p->interrupt_loc, "INTERRUPT %d is already used by procedure %s", n,
                      sema_interrupt[n]->name);
+        if (!sema_main)
+            error_at(p->interrupt_loc, "an INTERRUPT procedure must be in the main module "
+                     "(the one with statements), which installs it");
         sema_interrupt[n] = p;
     }
     if (p->public) {
@@ -1125,7 +1124,8 @@ void sema_program(Program *prog)
        STACKPTR: the S register */
     Scope *pre = scope_new(NULL, NULL);
     pre->id = -1;
-    predeclare(pre, "MEMORY", PRE_MEMORY, TY_BYTE, 1, "RT_MEMORY");
+    /* (__end: where ld09 puts the end of the program's data) */
+    predeclare(pre, "MEMORY", PRE_MEMORY, TY_BYTE, 1, sema_pic ? "RT_MEMORY" : "__end");
     predeclare(pre, "STACKPTR", PRE_STACKPTR, TY_ADDRESS, 0, "RT_STACKPTR");
     Scope *global = scope_new(pre, NULL);
 

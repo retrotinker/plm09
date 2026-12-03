@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# plm09 test runner.  Programs run in sim6809 and FLEX programs are made
-# by srec2flex, from the sim6809 project: $SIM6809 and $SREC2FLEX, default
-# from PATH.
+# plm09 test runner.  Programs are assembled and linked by bcc09's as09,
+# ld09 and objcopy09 ($AS09, $LD09, $OBJCOPY09), and run in sim6809
+# ($SIM6809), all from PATH by default.  lwasm still assembles the OS-9
+# modules and the test fixtures, and srec2flex ($SREC2FLEX) converts the
+# fixtures for real FLEX.
 #   run_tests.sh rt|man|lex|parse|err|run|coco|xroar   run one suite
 #   run_tests.sh os9 [N]                   run tests + N fuzz seeds as OS-9 modules
 #   run_tests.sh flex [N]                  run tests + N fuzz seeds as FLEX commands
 #   run_tests.sh dragonflex                run tests on real FLEX (Dragon 64, XRoar)
-#   run_tests.sh obj                       multi-module programs: plmc09 --obj, lwasm -f obj, lwlink
+#   run_tests.sh obj                       programs of several modules, linked by ld09
 #   run_tests.sh fuzz [N]                  random expression tests
 #   run_tests.sh one FILE.plm              compile, assemble, simulate one program
 set -u
@@ -15,9 +17,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=$ROOT/build
 PLMC=$BUILD/plmc09
 SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
-S2F=$(command -v "${SREC2FLEX:-srec2flex}") || { echo "${SREC2FLEX:-srec2flex} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
 OUT=$BUILD/tests
-LWASM=(lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/sim")
 # bcc09's assembler and linker (https://github.com/retrotinker/bcc09), and
 # the runtime libraries they build (make runtime)
 AS09=$(command -v "${AS09:-as09}") || { echo "${AS09:-as09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
@@ -31,9 +31,35 @@ mkdir -p "$OUT"
 ok()  { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL $1: $2"; }
 
-# assemble ASM -> S19; listing alongside
-assemble() {
-    "${LWASM[@]}" --list="${2%.s19}.lst" -o "$2" "$1" 2>"$2.err"
+# compile $1 (a .plm file; more plmc09 options after $2) to $2.s and
+# assemble it to the object $2.o, with the listing $2.lst
+compile_plm() {
+    local src=$1 base=$2
+    shift 2
+    "$PLMC" "$@" -o "$base.s" "$src" 2>"$base.plmc09.err" || { cat "$base.plmc09.err"; return 1; }
+    "$AS09" -o "$base.o" -l "$base.lst" "$base.s" >"$base.as.err" 2>&1 ||
+        { grep -B1 '^\*\*\*\*\*' "$base.as.err" || cat "$base.as.err"; return 1; }
+}
+
+# link objects into $1 with crtplm.o, the runtime and runtime/$2's hooks,
+# at address $3 (hex); then come the objects and other ld09 options.
+# Any ld09 output (a warning) fails.
+link_prog() {
+    local out=$1 target=$2 addr=$3
+    shift 3
+    "$LD09" -T"$addr" -L"$ROOT/runtime" -L"$ROOT/runtime/$target" -o "$out" -Cplm "$@" \
+        -lhooks -lplm >"$out.err" 2>&1 && [ ! -s "$out.err" ] || { cat "$out.err"; return 1; }
+}
+
+# an executable from ld09 ($1) as another format ($2: srec, decb, flex) in $3
+convert() {
+    "$OBJCOPY09" -O "$2" "$1" "$3" 2>"$3.err" || { cat "$3.err"; return 1; }
+}
+
+# a run test that only the run suite runs: it has compiler or linker
+# options (PLMCARGS, LDARGS), such as fixed addresses or vectors
+sim_only() {
+    grep -qE '^/\* (PLMCARGS|LDARGS):' "$1"
 }
 
 # compare actual file $2 with expected $3; name $1
@@ -102,7 +128,7 @@ suite_err() {
         act=$OUT/err-$(basename "$f" .plm).stderr
         args=$(sed -n '1s/^\/\* PLMCARGS: \(.*\) \*\/$/\1/p' "$f")
         # shellcheck disable=SC2086
-        if "$PLMC" $args -o "$OUT/err.asm" "$f" 2>"$act" >/dev/null; then
+        if "$PLMC" $args -o "$OUT/err.s" "$f" 2>"$act" >/dev/null; then
             bad "$name" "compiled without error"; continue
         fi
         want=$(head -1 "${f%.plm}.err")
@@ -112,14 +138,25 @@ suite_err() {
     done
 }
 
-# compile+assemble+run; stdout plus "rc=N" goes to $2.  A first line
-# "/* PLMCARGS: ... */" in the source passes extra compiler options.
+# compile, assemble, link (at $0100) and run; stdout plus "rc=N" goes to
+# $2.  A first line "/* PLMCARGS: ... */" in the source passes extra
+# compiler options, and a "/* LDARGS: ... */" line in the first two ld09
+# options (such as -T2000).  With --vectors, runtime/vectors.ld has ld09
+# write the S-records itself.
 build_and_run() {
-    local base=${2%.stdout} args
+    local base=${2%.stdout} args ldargs
     args=$(sed -n '1s/^\/\* PLMCARGS: \(.*\) \*\/$/\1/p' "$1")
+    ldargs=$(sed -n '1,2s/^\/\* LDARGS: \(.*\) \*\/$/\1/p' "$1")
     # shellcheck disable=SC2086
-    "$PLMC" $args -o "$base.asm" "$1" 2>"$base.plmc09.err" || { cat "$base.plmc09.err"; return 10; }
-    assemble "$base.asm" "$base.s19" || { cat "$base.s19.err"; return 11; }
+    compile_plm "$1" "$base" $args || return 10
+    if [[ " $args " == *" --vectors "* ]]; then
+        # shellcheck disable=SC2086
+        link_prog "$base.s19" sim 0100 $ldargs -S"$ROOT/runtime/vectors.ld" "$base.o" || return 11
+    else
+        # shellcheck disable=SC2086
+        link_prog "$base.aout" sim 0100 $ldargs "$base.o" && convert "$base.aout" srec "$base.s19" ||
+            return 11
+    fi
     "$SIM" "$base.s19" <"${3:-/dev/null}" >"$2" 2>"$base.sim.err"
     echo "rc=$?" >>"$2"
 }
@@ -137,24 +174,26 @@ suite_run() {
         echo "rc=$(cat "${f%.plm}.rc" 2>/dev/null || echo 0)" >>"$exp"
         check_diff "$name" "$act" "$exp" && ok
     done
-    # the example (real hardware) hooks must assemble with compiled code
-    if [ -e "$OUT/run-hello.asm" ]; then
-        if lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/example" \
-                -o "$OUT/hello-example.s19" "$OUT/run-hello.asm" 2>"$OUT/hello-example.err"; then
+    # the example (real hardware) hooks must assemble and link with
+    # compiled code, in place of -lhooks
+    if [ -e "$OUT/run-hello.o" ]; then
+        if "$AS09" -o "$OUT/hooks-example.o" "$ROOT/runtime/example/hooks.s" \
+                >"$OUT/hooks-example.err" 2>&1 &&
+           "$LD09" -T0100 -L"$ROOT/runtime" -o "$OUT/hello-example.out" -Cplm "$OUT/run-hello.o" \
+                "$OUT/hooks-example.o" -lplm >>"$OUT/hooks-example.err" 2>&1 &&
+           [ ! -s "$OUT/hooks-example.err" ]; then
             ok
         else
-            bad run/example-hooks "lwasm failed with runtime/example hooks"
-            cat "$OUT/hello-example.err"
+            bad run/example-hooks "the runtime/example hooks don't assemble or link"
+            cat "$OUT/hooks-example.err"
         fi
     fi
 }
 
 # Programs of several modules (tests/obj/NAME/*.plm, with main.plm the main
-# module): each compiled with --obj and assembled with lwasm -f obj (all
-# with the simulator's hooks on the include path, which only the main
-# module uses), linked by lwlink with runtime/plm09.link, run in sim6809;
-# stdout and the exit status compared with NAME/main.out (+ main.rc,
-# main.in).  Every module must assemble with no INCLUDE but the main one's.
+# module, the one with statements): each compiled and assembled, linked
+# by ld09 with the sim hooks, run in sim6809; stdout and the exit status
+# compared with NAME/main.out (+ main.rc, main.in).
 suite_obj() {
     local d name base f m objs
     for d in "$ROOT"/tests/obj/*/; do
@@ -164,18 +203,13 @@ suite_obj() {
         objs=()
         for f in "$d"*.plm; do
             m=$base-$(basename "$f" .plm)
-            if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err"; then
-                bad "$name" "plmc09 failed on $(basename "$f")"; cat "$m.plmc09.err"; continue 2
-            fi
-            if ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/sim" --list="$m.lst" \
-                    -o "$m.o" "$m.asm" 2>"$m.o.err"; then
-                bad "$name" "lwasm failed on $(basename "$f")"; cat "$m.o.err"; continue 2
+            if ! compile_plm "$f" "$m"; then
+                bad "$name" "build failed on $(basename "$f")"; continue 2
             fi
             objs+=("$m.o")
         done
-        if ! lwlink -f srec -s "$ROOT/runtime/plm09.link" -m "$base.map" -o "$base.s19" \
-                "${objs[@]}" 2>"$base.link.err"; then
-            bad "$name" "lwlink failed"; cat "$base.link.err"; continue
+        if ! link_prog "$base.aout" sim 0100 "${objs[@]}" || ! convert "$base.aout" srec "$base.s19"; then
+            bad "$name" "link failed"; continue
         fi
         "$SIM" "$base.s19" <"$( [ -e "$d/main.in" ] && echo "$d/main.in" || echo /dev/null)" \
             >"$base.stdout" 2>"$base.sim.err"
@@ -197,12 +231,9 @@ suite_coco() {
         [ -e "${f%.plm}.out" ] || continue          # XRoar-only (vsync)
         name=coco/$(basename "$f" .plm)
         base=$OUT/coco-$(basename "$f" .plm)
-        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc09.err"; then
-            bad "$name" "plmc09 failed"; cat "$base.plmc09.err"; continue
-        fi
-        if ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/coco" \
-                -o "$base.s19" "$base.asm" 2>"$base.s19.err"; then
-            bad "$name" "lwasm failed"; cat "$base.s19.err"; continue
+        if ! compile_plm "$f" "$base" || ! link_prog "$base.aout" coco 3000 "$base.o" ||
+           ! convert "$base.aout" srec "$base.s19"; then
+            bad "$name" "build failed"; continue
         fi
         cat "$base.s19" "$rom" >"$base.both.s19"     # ROM last: its S9 entry wins
         "$SIM" "$base.both.s19" <"$( [ -e "${f%.plm}.in" ] && echo "${f%.plm}.in" || echo /dev/null)" \
@@ -213,27 +244,21 @@ suite_coco() {
         echo "rc=$(cat "${f%.plm}.rc" 2>/dev/null || echo 0)" >>"$exp"
         check_diff "$name" "$base.stdout" "$exp" && ok
     done
-    # an --obj program linked with runtime/coco/plm09.link (code at $0E00),
-    # against a fake ROM whose EXEC enters it there
+    # a program of two modules linked at $0E00 (below BASIC's graphics
+    # pages), against a fake ROM whose EXEC enters it there
     local d=$ROOT/tests/coco/obj m objs=()
     base=$OUT/coco-obj
     if ! lwasm -9 -f srec -DPROG=3584 -o "$base-rom.s19" "$ROOT/tests/coco/fakerom.asm" \
             2>"$base-rom.err"; then
         bad coco/obj "lwasm failed on the fake ROM"; cat "$base-rom.err"; return
     fi
-    for f in "$d"/main.plm "$d"/util.plm; do       # the main module first: RT_START at $0E00
+    for f in "$d"/main.plm "$d"/util.plm; do
         m=$base-$(basename "$f" .plm)
-        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err" ||
-           ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/coco" -o "$m.o" "$m.asm" \
-               2>"$m.o.err"; then
-            bad coco/obj "build failed on $(basename "$f")"; cat "$m.plmc09.err" "$m.o.err" 2>/dev/null
-            return
-        fi
+        compile_plm "$f" "$m" || { bad coco/obj "build failed on $(basename "$f")"; return; }
         objs+=("$m.o")
     done
-    if ! lwlink -f srec -s "$ROOT/runtime/coco/plm09.link" -m "$base.map" -o "$base.s19" \
-            "${objs[@]}" 2>"$base.link.err"; then
-        bad coco/obj "lwlink failed"; cat "$base.link.err"; return
+    if ! link_prog "$base.aout" coco 0E00 "${objs[@]}" || ! convert "$base.aout" srec "$base.s19"; then
+        bad coco/obj "link failed"; return
     fi
     if ! grep -q '^S9030E00' "$base.s19"; then
         bad coco/obj "entry point is not \$0E00"; return
@@ -251,8 +276,8 @@ suite_coco() {
 # with  POKE&H2F00,57:LOADM"T":EXEC:EXEC&H2F00  (plus X.keys, if present,
 # typed afterwards).  XRoar traps at $2F00, which is reached only if the
 # program returned to BASIC, snapshots the machine, and the text screen is
-# compared with X.screen.  tests/coco/obj, an --obj program, is linked by
-# lwlink into a .BIN at $0E00 and run the same way.  Skipped when xroar,
+# compared with X.screen.  tests/coco/obj, a program of two modules, is
+# linked at $0E00 and run the same way.  Skipped when xroar,
 # decb or the ROMs are missing.
 suite_xroar() {
     local f name base marker keys
@@ -267,12 +292,11 @@ suite_xroar() {
         name=xroar/$(basename "$f" .plm)
         base=$OUT/xroar-$(basename "$f" .plm)
         rm -f "$base.sna" "$base.dsk"
-        if ! "$PLMC" --org 3000H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
-           ! lwasm -9 -f decb -I "$ROOT/runtime" -I "$ROOT/runtime/coco" \
-                -o "$base.bin" "$base.asm" 2>"$base.err" ||
+        if ! compile_plm "$f" "$base" || ! link_prog "$base.aout" coco 3000 "$base.o" ||
+           ! convert "$base.aout" decb "$base.bin" ||
            ! decb dskini "$base.dsk" >/dev/null 2>&1 ||
            ! decb copy -2 -b "$base.bin" "$base.dsk,T.BIN" >/dev/null 2>&1; then
-            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
+            bad "$name" "build failed"; continue
         fi
         marker=$(od -An -tx1 -j5 -N8 "$base.bin" | tr -d ' \n')   # first 8 bytes at $3000
         keys=$(cat "${f%.plm}.keys" 2>/dev/null)
@@ -285,25 +309,19 @@ suite_xroar() {
         python3 -I "$ROOT/tools/coco_screen.py" "$base.sna" "$marker" 3000 >"$base.screen"
         check_diff "$name" "$base.screen" "${f%.plm}.screen" && ok
     done
-    # the --obj program, linked with runtime/coco/plm09.link into a .BIN
+    # the program of two modules, linked at $0E00 into a .BIN
     local d=$ROOT/tests/coco/obj m objs=()
     base=$OUT/xroar-obj
     rm -f "$base.sna" "$base.dsk"
     for f in "$d"/main.plm "$d"/util.plm; do
         m=$base-$(basename "$f" .plm)
-        if ! "$PLMC" --obj -o "$m.asm" "$f" 2>"$m.plmc09.err" ||
-           ! lwasm -9 -f obj -I "$ROOT/runtime" -I "$ROOT/runtime/coco" -o "$m.o" "$m.asm" \
-               2>"$m.o.err"; then
-            bad xroar/obj "build failed on $(basename "$f")"; cat "$m.plmc09.err" "$m.o.err" 2>/dev/null
-            return
-        fi
+        compile_plm "$f" "$m" || { bad xroar/obj "build failed on $(basename "$f")"; return; }
         objs+=("$m.o")
     done
-    if ! lwlink -f decb -s "$ROOT/runtime/coco/plm09.link" -o "$base.bin" "${objs[@]}" \
-            2>"$base.link.err" ||
+    if ! link_prog "$base.aout" coco 0E00 "${objs[@]}" || ! convert "$base.aout" decb "$base.bin" ||
        ! decb dskini "$base.dsk" >/dev/null 2>&1 ||
        ! decb copy -2 -b "$base.bin" "$base.dsk,T.BIN" >/dev/null 2>&1; then
-        bad xroar/obj "link or disk image failed"; cat "$base.link.err"; return
+        bad xroar/obj "link or disk image failed"; return
     fi
     marker=$(od -An -tx1 -j5 -N8 "$base.bin" | tr -d ' \n')       # first 8 bytes at $0E00
     timeout 120 xroar -q -machine cocous -ui null -ao null -no-ratelimit \
@@ -366,8 +384,8 @@ suite_os9() {
         base=$OUT/os9-$(basename "$f" .plm)
         os9_build "$f" "$base" || { bad "$name" "build failed"; continue; }
         os9_check_pic "$name" "$base.asm" || continue
-        # --org/--vectors/AT-a-number tests: build and check only
-        grep -q '^/\* PLMCARGS:' "$f" && { ok; continue; }
+        # tests with fixed addresses, vectors and so on: build and check only
+        sim_only "$f" && { ok; continue; }
         exp=$base.expected
         cat "${f%.plm}.out" >"$exp"
         echo "rc=$(cat "${f%.plm}.rc" 2>/dev/null || echo 0)" >>"$exp"
@@ -413,15 +431,13 @@ for o in re.findall(r"^ +(-[-a-z0-9]+)", sys.stdin.read(), re.M):
     done
 }
 
-# The run tests (and fuzz seeds) as FLEX commands: assembled with the FLEX
-# hooks, converted to a .CMD file by srec2flex, and run by sim6809 --flex,
-# which emulates the FLEX DOS entry points and protects FLEX's memory.
-# Tests with PLMCARGS (fixed addresses, vectors, interrupts) are skipped.
+# The run tests (and fuzz seeds) as FLEX commands: linked with the FLEX
+# hooks at $0100, written as a .CMD file by objcopy09, and run by sim6809
+# --flex, which emulates the FLEX DOS entry points and protects FLEX's
+# memory.  Tests with PLMCARGS or LDARGS (fixed addresses, vectors,
+# interrupts) are skipped.
 flex_build() {     # $1 = source, $2 = base path; command in $2.cmd
-    "$PLMC" -o "$2.asm" "$1" 2>"$2.plmc09.err" || { cat "$2.plmc09.err"; return 1; }
-    lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/flex" \
-        --list="$2.lst" -o "$2.s19" "$2.asm" 2>"$2.err" || { cat "$2.err"; return 1; }
-    "$S2F" "$2.s19" "$2.cmd" 2>>"$2.err" || { cat "$2.err"; return 1; }
+    compile_plm "$1" "$2" && link_prog "$2.aout" flex 0100 "$2.o" && convert "$2.aout" flex "$2.cmd"
 }
 
 flex_run() {    # $1 = name, $2 = command, $3 = input, $4 = expected
@@ -435,7 +451,7 @@ suite_flex() {
     local f name base exp n=${1:-25} seed gen=$BUILD/exprgen
     for f in "$ROOT"/tests/run/*.plm; do
         [ -e "$f" ] || continue
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         name=flex/$(basename "$f" .plm)
         base=$OUT/flex-$(basename "$f" .plm)
         flex_build "$f" "$base" || { bad "$name" "build failed"; continue; }
@@ -470,13 +486,12 @@ suite_kswichit() {
         bad kswichit/fakemon "lwasm failed"; cat "$mon.err"; return
     fi
     for f in "$ROOT"/tests/run/*.plm "$ROOT"/tests/kswichit/*.plm; do
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         name=kswichit/$(basename "$f" .plm)
         base=$OUT/kswichit-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 0200H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
-           ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/kswichit" \
-                -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
+        if ! compile_plm "$f" "$base" || ! link_prog "$base.aout" kswichit 0200 "$base.o" ||
+           ! convert "$base.aout" srec "$base.s19"; then
+            bad "$name" "build failed"; continue
         fi
         cat "$base.s19" "$mon" >"$base.both.s19"
         "$SIM" --swi --acia 0xA000 --rom 0xC000 "$base.both.s19" \
@@ -512,12 +527,11 @@ suite_searle6809() {
         { echo "searle6809: no ROM at $rom or $basic (set SEARLE_ROM / SEARLE_BASIC; skipped)"; exit 0; }
     for f in "$ROOT"/tests/run/*.plm "$ROOT"/tests/searle6809/*.plm; do
         [ -e "$f" ] || continue
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         base=$OUT/searle6809-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 1000H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
-           ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/searle6809" \
-                -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "searle6809/$(basename "$f" .plm)" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
+        if ! compile_plm "$f" "$base" || ! link_prog "$base.aout" searle6809 1000 "$base.o" ||
+           ! convert "$base.aout" srec "$base.s19"; then
+            bad "searle6809/$(basename "$f" .plm)" "build failed"; continue
         fi
         vec=
         [ -e "${f%.plm}.vectors" ] && vec=1
@@ -592,13 +606,12 @@ suite_simon6809() {
     local rom=${SIMON_ROM:-$HOME/coco/simon6809/simon09.rom.s19} f name base exp
     [ -r "$rom" ] || { echo "simon6809: no monitor ROM at $rom (set SIMON_ROM; skipped)"; exit 0; }
     for f in "$ROOT"/tests/run/*.plm "$ROOT"/tests/simon6809/*.plm; do
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         name=simon6809/$(basename "$f" .plm)
         base=$OUT/simon6809-$(basename "$(dirname "$f")")-$(basename "$f" .plm)
-        if ! "$PLMC" --org 0400H -o "$base.asm" "$f" 2>"$base.plmc09.err" ||
-           ! lwasm -9 -f srec -I "$ROOT/runtime" -I "$ROOT/runtime/simon6809" \
-                -o "$base.s19" "$base.asm" 2>"$base.err"; then
-            bad "$name" "build failed"; cat "$base.plmc09.err" "$base.err" 2>/dev/null; continue
+        if ! compile_plm "$f" "$base" || ! link_prog "$base.aout" simon6809 0400 "$base.o" ||
+           ! convert "$base.aout" srec "$base.s19"; then
+            bad "$name" "build failed"; continue
         fi
         { grep '^S[19]' "$base.s19" | tr -d '\r' | tr '\n' '\r'
           printf 'G400\r'
@@ -643,6 +656,9 @@ suite_dragonflex() {
     local fd=(python3 -I "$ROOT/tools/flexdisk.py" "$img") f name base n=0 names=()
     command -v xroar >/dev/null || { echo "dragonflex: xroar not found (skipped)"; exit 0; }
     [ -r "$disk" ] || { echo "dragonflex: no Dragon FLEX disk image at $disk (set FLEX_DISK; skipped)"; exit 0; }
+    local S2F                  # (only this suite's fixtures still need it)
+    S2F=$(command -v "${SREC2FLEX:-srec2flex}") ||
+        { echo "${SREC2FLEX:-srec2flex} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
     cp "$disk" "$img"
     # FLEX's cold start calls its date prompt at $CA02 (JSR $CAAC): skip it
     if ! "${fd[@]}" patch @1/1 CA02 BDCAAC 121212; then
@@ -657,7 +673,7 @@ suite_dragonflex() {
     done
     : >"$list"
     for f in "$ROOT"/tests/run/*.plm; do
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         [ -e "${f%.plm}.in" ] && continue
         name=$(basename "$f" .plm)
         base=$OUT/dragonflex-$name
@@ -723,7 +739,7 @@ suite_nitros9() {
     # -x: keep going when a command fails (exit.plm exits with status 42)
     printf -- '-x\r' >"$script"
     for f in "$ROOT"/tests/run/*.plm; do
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         grep -q '^/\* NOT-OS9:' "$f" && continue
         name=$(basename "$f" .plm)
         # module and file both named t<name>: a module named after an
@@ -759,7 +775,7 @@ suite_nitros9() {
         bad nitros9 "startup script did not finish (see $img)"; return
     fi
     for f in "$ROOT"/tests/run/*.plm; do
-        grep -q '^/\* PLMCARGS:' "$f" && continue
+        sim_only "$f" && continue
         grep -q '^/\* NOT-OS9:' "$f" && continue
         name=$(basename "$f" .plm)
         base=$OUT/nitros9-$name

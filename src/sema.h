@@ -18,13 +18,12 @@ extern int sema_reentrant;  /* some procedure is REENTRANT (Y is a frame pointer
 extern int sema_carry, sema_half, sema_result;
 
 /* runtime routines the program uses (codegen assembles only those) */
-extern int sema_uses_copy, sema_uses_time, sema_uses_parity;
+extern int sema_uses_copy, sema_uses_time, sema_uses_parity, sema_uses_memory;
 
 /* INTERRUPT n procedures: 0 = IRQ, 1 = FIRQ, 2 = NMI; NULL if none */
 enum { INTERRUPTS = 3 };
 extern Proc *sema_interrupt[INTERRUPTS];
 extern int sema_pic;        /* compiling an --os9 module (set before sema) */
-extern int sema_obj;        /* compiling for lwasm -f obj (--obj; set before sema) */
 extern int sema_main;       /* the main module: its outer level has statements */
 extern Vec sema_public_procs; /* Proc*: PUBLIC procedures, exported by name */
 

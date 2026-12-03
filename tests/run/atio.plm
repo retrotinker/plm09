@@ -1,4 +1,4 @@
-/* PLMCARGS: --org 0100H */
+/* LDARGS: -T0100 */
 /* NOT-OS9: the I/O block is at an absolute address, outside an OS-9 process */
 /* Device registers as a BYTE array AT their address, the 6809's way of
    doing what INPUT and OUTPUT (PL/M-80 manual 11.1.1, 11.2.1, not

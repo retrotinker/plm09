@@ -2,8 +2,10 @@
 ; with its BUGGY monitor ROM (Lennart Benschop's sbc09 monitor, ported).
 ;
 ; Build and run:
-;     plmc09 --org 0400H -o prog.asm prog.plm
-;     lwasm -9 -f srec -I runtime -I runtime/simon6809 -o prog.s19 prog.asm
+;     plmc09 -o prog.s prog.plm
+;     as09 -o prog.o prog.s
+;     ld09 -T0400 -Lruntime -Lruntime/simon6809 -o prog.out -Cplm prog.o -lhooks -lplm
+;     objcopy09 -O srec prog.out prog.s19
 ;     (send prog.s19 to the board's USB port at the monitor's "." prompt,
 ;     then type G400; when the program ends, the monitor shows the
 ;     registers, B being the exit status, and prompts again)
@@ -22,8 +24,15 @@
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT,PLM_SETINT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT
+	IMPORT	RT_DIV16
+
 RT_STACKTOP	EQU	$8000		; the top of RAM
 RT_CYCLES100	EQU	100		; TIME: 1 MHz
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 
 MON_GETCHAR	EQU	$001B		; monitor I/O vectors (JMPs in RAM)
 MON_PUTCHAR	EQU	$001E
@@ -122,4 +131,6 @@ PLM_SETINT1	LDA	#$7E		; JMP extended
 	PULS	CC,PC
 
 SIMON_VECS	FDB	$0009,$0006,$000F
+
+	.DATA
 SIMON_SAVE	FCB	0,0,0,0,0,0,0,0,0,0,0,0	; per vector: old JMP, saved flag

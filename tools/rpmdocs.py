@@ -17,8 +17,8 @@ the runtime in DATADIR/plm09/runtime (make install DATADIR=...):
     and in a man page, the same with lines .\\" installed-paths (followed by
     the text, each line commented out with .\\" ), .\\" source-paths and
     .\\" /source-paths;
-  - elsewhere, "-I runtime" and every path starting "runtime/" name the
-    installed directory instead.
+  - elsewhere, "-I runtime", ld09's "-Lruntime" and "-Sruntime/..." and
+    every path starting "runtime/" name the installed directory instead.
 
 make rpm uses it to make the patch that plm09.spec applies.  It fails if a
 file doesn't change or still has a source-tree runtime path.
@@ -32,8 +32,11 @@ MD_BLOCK = re.compile(
 ROFF_BLOCK = re.compile(
     r'^\.\\" installed-paths\n((?:\.\\" .*\n)*?)\.\\" source-paths\n.*?^\.\\" /source-paths\n',
     re.S | re.M)
-# "runtime/..." not inside another path or word, and "-I runtime" alone
-PATH = re.compile(r"(?<![\w/.\\-])runtime(?=/)|(?<=-I )runtime(?=[\s`])")
+# "runtime/..." not inside another path or word, "-I runtime" alone, and
+# ld09's options with the directory attached: -Lruntime, -Lruntime/coco,
+# -Sruntime/vectors.ld
+PATH = re.compile(r"(?<![\w/.\\-])runtime(?=/)|(?<=-I )runtime(?=[\s`])"
+                  r"|(?<=-[LS])runtime(?=[/\s`])")
 
 
 def convert(text, runtime, roff):

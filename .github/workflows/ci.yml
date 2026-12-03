@@ -19,7 +19,7 @@ jobs:
       - name: Install the build and test tools
         run: dnf install -y make ${{ matrix.cc }} lwtools python3 groff-base diffutils
       - uses: actions/checkout@v7
-      # the tests run programs in sim6809 (and use its srec2flex): its
+      # the tests run programs in sim6809: its
       # current master, so a simulator change that breaks plm09 shows here
       - uses: actions/checkout@v7
         with:

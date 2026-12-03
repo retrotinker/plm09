@@ -1,10 +1,11 @@
 ; plm09 hooks for FLEX 9 (TSC's disk operating system for 6809 machines).
 ;
-; Build and run (srec2flex makes a FLEX binary, with the S9 entry address
-; as its transfer address):
-;     plmc09 -o prog.asm prog.plm
-;     lwasm -9 -f srec -I runtime -I runtime/flex -o prog.s19 prog.asm
-;     srec2flex prog.s19 PROG.CMD
+; Build and run (objcopy09 makes a FLEX binary, with the entry address as
+; its transfer address):
+;     plmc09 -o prog.s prog.plm
+;     as09 -o prog.o prog.s
+;     ld09 -T0100 -Lruntime -Lruntime/flex -o prog.out -Cplm prog.o -lhooks -lplm
+;     objcopy09 -O flex prog.out PROG.CMD
 ;     (copy PROG.CMD to a FLEX disk and type PROG, or run it with
 ;     sim6809 --flex PROG.CMD)
 ;
@@ -22,12 +23,14 @@
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.  FLEX's routines keep Y and U.
 
-	IFNDEF	RT_STACKTOP
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT
+
 RT_STACKTOP	EQU	$C700		; the top of the utility command area
-	ENDC
-	IFNDEF	RT_CYCLES100
-RT_CYCLES100	EQU	100		; TIME: a 1 MHz CPU; set yours with -D
-	ENDC
+RT_CYCLES100	EQU	100		; TIME: a 1 MHz CPU; change it for yours
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 
 FLEX_WARMS	EQU	$CD03		; return to FLEX
 FLEX_GETCHR	EQU	$CD15		; A = a character from the terminal (or file)

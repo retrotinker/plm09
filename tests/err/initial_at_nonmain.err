@@ -1,0 +1,1 @@
+3:28: error: INITIAL ... AT a number must be in the main module (the one with statements), which stores the values at start-up

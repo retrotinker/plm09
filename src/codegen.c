@@ -105,6 +105,27 @@ static const char *var_ref(const char *name, unsigned offset)
     return b;
 }
 
+/* the names this module uses but other modules define (the runtime, the
+   hooks, EXTERNAL procedures and labels): IMPORTed at the end */
+static Vec imports;
+
+static void need(const char *name)
+{
+    for (int i = 0; i < imports.len; i++)
+        if (!strcmp(imports.items[i], name))
+            return;
+    vec_push(&imports, (void *)name);
+}
+
+/* a symbol's label, noting it if another module defines it */
+static const char *ext(const Symbol *s)
+{
+    if ((s->kind == SYM_PROC && s->proc && s->proc->external)
+        || (s->kind == SYM_LABEL && s->label_attr == LBL_EXTERNAL))
+        need(s->asm_name);
+    return s->asm_name;
+}
+
 /* call or jump to a label: absolute JSR/JMP, or LBSR/LBRA when the code
    must be position-independent */
 static void emit_call(const char *label)
@@ -115,6 +136,13 @@ static void emit_call(const char *label)
 static void emit_jump(const char *label)
 {
     emit("%s\t%s", pic ? "LBRA" : "JMP", label);
+}
+
+/* the same for a routine of the runtime or the hooks */
+static void call_rt(const char *label)
+{
+    need(label);
+    emit_call(label);
 }
 
 static int width(Type t)
@@ -379,7 +407,7 @@ static void scale_d(unsigned n)
     }
     emit("TFR\tD,X");
     emit("LDD\t#%u", n);
-    emit_call("RT_MUL16");
+    call_rt("RT_MUL16");
 }
 
 /* element or member with a computed subscript: leave its byte offset from
@@ -460,10 +488,10 @@ static void gen_addr(const Expr *e)
     }
     if (v->sym->kind == SYM_PROC) {             /* entry point */
         if (pic) {
-            emit("LEAX\t%s,PCR", v->sym->asm_name);
+            emit("LEAX\t%s,PCR", ext(v->sym));
             emit("TFR\tX,D");
         } else {
-            emit("LDD\t#%s", v->sym->asm_name);
+            emit("LDD\t#%s", ext(v->sym));
         }
         return;
     }
@@ -558,12 +586,12 @@ static void gen_binary(const Expr *e)
             return;
         }
         gen_x_d(e->lhs, e->rhs);
-        emit_call("RT_MUL16");
+        call_rt("RT_MUL16");
         return;
     case OP_DIV:
     case OP_MOD:
         gen_x_d(e->lhs, e->rhs);
-        emit_call("RT_DIV16");
+        call_rt("RT_DIV16");
         if (e->op == OP_MOD)
             emit("TFR\tX,D");
         return;
@@ -719,7 +747,7 @@ static void gen_builtin(const Expr *e)
         return;
     case BI_PARITY:
         emit("LDB\t%s", var_ref("RT_RES", 1));
-        emit_call("RT_PARITY");
+        call_rt("RT_PARITY");
         return;
     case BI_DEC:
         /* DAA with the kept carry and half carry; I and F stay as they are */
@@ -738,7 +766,7 @@ static void gen_builtin(const Expr *e)
         return;
     case BI_TIME:
         gen_as(e->lhs, 8);
-        emit_call("RT_TIME");
+        call_rt("RT_TIME");
         return;
     case BI_MOVE: {
         /* RT_COPY: D bytes from X to Y.  Y may be a frame pointer. */
@@ -755,7 +783,7 @@ static void gen_builtin(const Expr *e)
         pull(16);
         emit("CMPD\t#0");
         emit("BEQ\tL%d", skip);
-        emit_call("RT_COPY");
+        call_rt("RT_COPY");
         emit_label(skip);
         if (sema_reentrant)
             emit("PULS\tY");
@@ -890,7 +918,7 @@ static void gen_call(const Expr *e)
             gen_as(e->args.items[i], 16);
             push(16);
         }
-        emit_call(p->sym->asm_name);
+        emit_call(ext(p->sym));
         if (n)
             emit("LEAS\t%d,S", 2 * n);
         if (sema_reentrant)
@@ -1152,11 +1180,12 @@ static void gen_stmt(const Stmt *s)
            program's outer level) restores the main program's S. */
         if (s->goto_out)
             emit("LDS\t%s", var_ref("RT_MAINS", 0));
-        emit("LBRA\t%s", s->expr->sym->asm_name);
+        emit("LBRA\t%s", ext(s->expr->sym));
         break;
     case S_HALT:
         if (has_interrupts())
             emit("ANDCC\t#$AF\t\t; HALT enables interrupts");
+        need("PLM_HALT");
         emit_jump("PLM_HALT");
         break;
     case S_NULL:
@@ -1188,7 +1217,7 @@ static const char *addr_text(const InitVal *iv)
     if (!v)
         snprintf(base, sizeof base, "L%d", pool_label(e));
     else if (v->sym->kind == SYM_PROC)
-        snprintf(base, sizeof base, "%s", v->sym->asm_name);
+        snprintf(base, sizeof base, "%s", ext(v->sym));
     else {
         const_offset(v, &off);
         snprintf(base, sizeof base, "%s", v->sym->asm_name);
@@ -1237,13 +1266,15 @@ static void emit_init(const Symbol *v, const char *label, int is_template)
 
 static int *tpl;                    /* --os9: template label per sema_vars entry */
 
+/* INITIAL values copied in at start-up: all of them in an --os9 module,
+   and elsewhere those AT a number (which an object file can't ORG to) */
 static int needs_template(const Symbol *v)
 {
-    return pic && v->init == INIT_INITIAL && v->init_vals.len;
+    return (pic || v->absolute) && v->init == INIT_INITIAL && v->init_vals.len;
 }
 
-/* --os9: copy each INITIAL variable's template into the data area, then
-   store the initial addresses, which depend on where things were loaded */
+/* copy each template into its variable, then store the initial addresses
+   (in an --os9 module, they depend on where things were loaded) */
 static void emit_initial_prologue(void)
 {
     for (int i = 0; i < sema_vars.len; i++) {
@@ -1260,7 +1291,7 @@ static void emit_initial_prologue(void)
         else
             emit("LEAY\t%s", var_ref(v->asm_name, 0));
         emit("LDD\t#%u", n);
-        emit_call("RT_COPY");
+        call_rt("RT_COPY");
         unsigned off = 0;
         for (int k = 0; k < v->init_vals.len; k++) {
             const InitVal *iv = v->init_vals.items[k];
@@ -1478,30 +1509,21 @@ static void emit_frame(const Proc *p)
     }
 }
 
-/* which variables emit_variables writes: --obj puts INITIAL values in a
-   data section and the rest in a bss section */
-enum { VARS_ALL, VARS_INITIAL, VARS_OTHER };
-
-static void emit_variables(int which)
+/* the variables, in declaration order (an alias may span several), then
+   the aliases: in an as09 object's .DATA, or an --os9 module's data area */
+static void emit_variables(void)
 {
-    fprintf(out, "\n; variables%s\n", pic ? " (data area, U-relative)"
-            : which == VARS_INITIAL ? " with INITIAL values" : "");
-    if (which == VARS_INITIAL)
-        goto initial;
+    fprintf(out, "\n; variables%s\n", pic ? " (data area, U-relative)" : "");
     if (sema_goto_out)
         fprintf(out, "RT_MAINS\tRMB\t2\t\t; main program's S\n");
     if (sema_carry || sema_half)
         fprintf(out, "RT_CC\tRMB\t1\t\t; carry (bit 0) and half carry of the last + - ...\n");
     if (sema_result)
         fprintf(out, "RT_RES\tRMB\t2\t\t; and its result, for ZERO SIGN PARITY\n");
-initial:
     for (int i = 0; i < sema_vars.len; i++) {
         const Symbol *v = sema_vars.items[i];
         if (v->init == INIT_DATA || in_frame(v))
             continue;                       /* stored with the code, or on the stack */
-        if (which != VARS_ALL
-            && (which == VARS_INITIAL) != (v->init == INIT_INITIAL && !v->at))
-            continue;
         if (v->at)                          /* no storage of its own: below */
             continue;
         if (image && image[i])              /* with INITIAL AT values in it */
@@ -1515,21 +1537,14 @@ initial:
        refer forward) */
     for (int i = 0; i < sema_vars.len; i++) {
         const Symbol *v = sema_vars.items[i];
-        if (!v->at || v->init == INIT_DATA || in_frame(v) || which == VARS_INITIAL)
+        if (!v->at || v->init == INIT_DATA || in_frame(v))
             continue;
         fprintf(out, "%s\tEQU\t%s\n", v->asm_name, at_text(v));
-        if (v->init == INIT_INITIAL && !pic && v->absolute) {
-            /* AT a number: put the values there, then carry on */
-            int here = new_label();
-            fprintf(out, "L%d\tEQU\t*\n", here);
-            emit("ORG\t%s", v->asm_name);
-            emit_init(v, "", 1);
-            emit("ORG\tL%d", here);
-        }
     }
 }
 
-/* DATA variables, and (--os9) INITIAL templates: part of the code */
+/* DATA variables, and INITIAL templates (see needs_template): part of the
+   code */
 static void emit_code_data(void)
 {
     for (int i = 0; i < sema_vars.len; i++) {
@@ -1629,14 +1644,13 @@ static void emit_code(const Program *prog, int with_main)
         emit("CLR\t%s\t\t; and a result of 0", var_ref("RT_RES", 0));
         emit("CLR\t%s", var_ref("RT_RES", 1));
     }
-    if (pic)
-        emit_initial_prologue();
+    emit_initial_prologue();
     for (int n = 0; n < INTERRUPTS; n++) {
         if (!sema_interrupt[n])
             continue;
         emit("LDX\t#RT_INT%d\t\t; install the %s handler", n, int_name[n]);
         emit("LDB\t#%d", n);
-        emit_call("PLM_SETINT");
+        call_rt("PLM_SETINT");
     }
     gen_block(prog->body);
     emit("RTS");
@@ -1705,26 +1719,21 @@ procedures:
     }
 
     emit_code_data();
-    if (!with_main)
-        return;                     /* --obj: the main module has the runtime */
+    if (!pic)
+        return;                     /* ld09 links the runtime and the hooks */
 
+    /* --os9: lwasm assembles the runtime and the hooks with the module */
     for (int i = 0; i < sema_vars.len; i++)
         copies |= needs_template(sema_vars.items[i]);
     fputc('\n', out);
-    /* an --obj main module provides every routine: other modules may
-       need them */
-    if (copies || sema_uses_copy || sema_obj)
+    if (copies || sema_uses_copy)
         fprintf(out, "RT_NEED_COPY\tEQU\t1\n");
-    if (sema_uses_time || sema_obj)
+    if (sema_uses_time)
         fprintf(out, "RT_NEED_TIME\tEQU\t1\n");
-    if (sema_uses_parity || sema_obj)
+    if (sema_uses_parity)
         fprintf(out, "RT_NEED_PARITY\tEQU\t1\n");
-    if (sema_obj)
-        emit("PRAGMA\texport\t\t; the runtime and hooks, for the other modules");
     emit("INCLUDE\t\"plm_rt.asm\"");
     emit("INCLUDE\t\"plm_hooks.asm\"");
-    if (sema_obj)
-        emit("PRAGMA\tnoexport");
 }
 
 void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
@@ -1738,7 +1747,8 @@ void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
     for (int i = 0; i < sema_vars.len; i++)
         if (needs_template(sema_vars.items[i]))
             tpl[i] = new_label();
-    if (!pic && !opt->obj)
+    imports.len = 0;
+    if (!pic)
         build_images();
 
     if (opt->os9) {
@@ -1749,7 +1759,7 @@ void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
         fprintf(out, "; generated by plmc09 from %s (OS-9 program module)\n", src_name);
         emit("PRAGMA\t6809");
         emit("MOD\tRT_EOM,RT_NAME,$11,$81,RT_START,RT_SIZE\t; Prgrm+Objct, ReEnt rev 1");
-        emit_variables(VARS_ALL);
+        emit_variables();
         fprintf(out, "\nRT_NAME\tFCS\t/%s/\n", opt->name ? opt->name : prog->name);
         emit("FCB\t1\t\t; edition");
         emit("INCLUDE\t\"plm_crt0_os9.asm\"");
@@ -1764,53 +1774,50 @@ void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
         return;
     }
 
-    if (opt->obj) {
-        /* a module for lwasm -f obj: code and DATA in section code, INITIAL
-           values in data, the other variables in bss; lwlink places them.
-           Names nobody defines here (other modules' PUBLIC procedures, and
-           for other modules the runtime and hooks) become imports. */
-        fprintf(out, "; generated by plmc09 from %s (--obj %s module)\n", src_name,
-                sema_main ? "main" : "non-main");
-        emit("PRAGMA\t6809");
-        emit("PRAGMA\tundefextern");
-        fprintf(out, "\n\tSECTION\tcode\n");
-        if (sema_main) {
-            fprintf(out, "RT_OBJ\tEQU\t1\t\t; tells the startup code: no SETDP\n");
-            emit("EXPORT\tRT_START\t\t; the entry point (lwlink -e or the link script)");
-            emit("INCLUDE\t\"plm_crt0.asm\"");
-        }
-        for (int i = 0; i < sema_public_procs.len; i++)
-            emit("EXPORT\t%s", ((const Proc *)sema_public_procs.items[i])->name);
-        emit_code(prog, sema_main);
-        emit_pools();
-        emit("ENDSECT");
-        fprintf(out, "\n\tSECTION\tdata\n");
-        emit_variables(VARS_INITIAL);
-        emit("ENDSECT");
-        fprintf(out, "\n\tSECTION\tbss,bss\n");
-        emit_variables(VARS_OTHER);
-        emit("ENDSECT");
-        emit("END");
-        return;
-    }
+    /* an object for as09 and ld09: code, DATA, templates and constant lists
+       in .TEXT, the variables in .DATA, in declaration order (as one
+       section, so that an alias may span several; .BSS would gain nothing,
+       as objcopy09 writes it as zeros too).
+       ld09 places it and links the runtime and the hooks.  The module with
+       statements is the main module: crtplm.o calls its PLM_MAIN. */
+    fprintf(out, "; generated by plmc09 from %s (%s module, for as09 and ld09)\n", src_name,
+            sema_main ? "main" : "non-main");
+    emit(".TEXT");
+    emit("SETDP\t0\t\t; crtplm.o and the interrupt entries set DP = 0");
+    if (sema_main)
+        emit("EXPORT\tPLM_MAIN");
+    for (int i = 0; i < sema_public_procs.len; i++)
+        emit("EXPORT\t%s", ((const Proc *)sema_public_procs.items[i])->name);
+    for (int i = 0; i < sema_public_labels.len; i++)
+        emit("EXPORT\t%s", ((const Symbol *)sema_public_labels.items[i])->name);
+    emit_code(prog, sema_main);
 
-    fprintf(out, "; generated by plmc09 from %s\n", src_name);
-    emit("PRAGMA\t6809");
-    emit("ORG\t$%04X", opt->org);
-    emit("INCLUDE\t\"plm_crt0.asm\"");
-    emit_code(prog, 1);
-    emit_variables(VARS_ALL);
-    emit_pools();
-    fprintf(out, "\nRT_MEMORY\tEQU\t*\t\t; MEMORY: the memory after the program\n");
+    fprintf(out, "\n\t.DATA\n");
+    emit_variables();
+    if (sema_uses_memory)
+        emit("IMPORT\t__end\t\t; MEMORY (ld09 defines it with the data)");
+
+    fprintf(out, "\n\t.TEXT\n");
+    emit_pools();                   /* after anything that may use one */
     if (opt->vectors) {
-        for (int n = 0; n < INTERRUPTS; n++) {
-            if (!sema_interrupt[n])
-                continue;
-            emit("ORG\t$%04X", int_vector[n]);
-            emit("FDB\tRT_INT%d\t\t; %s", n, int_name[n]);
-        }
-        emit("ORG\t$FFFE");
-        emit("FDB\tRT_START");
+        /* the 6809's vectors, $FFF0 to $FFFF: segment 15, which
+           runtime/vectors.ld puts there */
+        const char *v[8] = { "0", "0", "0", "0", "0", "0", "0", "RT_START" };
+        if (!sema_main)
+            fatal("--vectors is only for the main module (the one with statements)");
+        for (int n = 0; n < INTERRUPTS; n++)
+            if (sema_interrupt[n])
+                v[(int_vector[n] - 0xFFF0) / 2] = n == 0 ? "RT_INT0" : n == 1 ? "RT_INT1" : "RT_INT2";
+        need("RT_START");
+        fprintf(out, "\n; vectors: reserved, SWI3, SWI2, FIRQ, IRQ, SWI, NMI, reset\n");
+        emit("LOC\t15");
+        emit("FDB\t%s,%s,%s,%s", v[0], v[1], v[2], v[3]);
+        emit("FDB\t%s,%s,%s,%s", v[4], v[5], v[6], v[7]);
+        emit(".TEXT");
     }
-    emit("END\tRT_START");
+    if (imports.len)
+        fputc('\n', out);
+    for (int i = 0; i < imports.len; i++)
+        emit("IMPORT\t%s", (const char *)imports.items[i]);
+    emit("END");
 }

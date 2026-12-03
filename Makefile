@@ -13,8 +13,9 @@ PLMC_OBJS := $(PLMC_SRCS:src/%.c=$(BUILD)/src/%.o)
 
 PLMC := $(BUILD)/plmc09
 
-# the tests run programs in sim6809 and convert FLEX programs with
-# srec2flex, both from the sim6809 project (https://github.com/retrotinker/sim6809)
+# the tests run programs in sim6809, and the dragonflex suite converts its
+# fixtures with srec2flex, both from the sim6809 project
+# (https://github.com/retrotinker/sim6809)
 SIM6809   ?= sim6809
 SREC2FLEX ?= srec2flex
 # the runtime libraries are built, and programs assembled and linked, with
@@ -90,7 +91,7 @@ install: all
 	install -m 755 $(PLMC) $(DESTDIR)$(BINDIR)
 	install -m 644 $(MANPAGES) $(DESTDIR)$(MANDIR)/man1
 	install -d $(DESTDIR)$(DATADIR)/plm09/runtime
-	install -m 644 runtime/*.asm runtime/*.link runtime/*.s runtime/crtplm.o runtime/libplm.a \
+	install -m 644 runtime/*.asm runtime/*.ld runtime/*.s runtime/crtplm.o runtime/libplm.a \
 		$(DESTDIR)$(DATADIR)/plm09/runtime
 	for d in $(RUNTIME_DIRS); do \
 		install -d $(DESTDIR)$(DATADIR)/plm09/$$d && \

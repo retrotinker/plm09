@@ -8,8 +8,10 @@
 ;     into RAM some other way)
 ;
 ; Build:
-;     plmc09 --org 1000H -o prog.asm prog.plm
-;     lwasm -9 -f srec -I runtime -I runtime/searle6809 -o prog.s19 prog.asm
+;     plmc09 -o prog.s prog.plm
+;     as09 -o prog.o prog.s
+;     ld09 -T1000 -Lruntime -Lruntime/searle6809 -o prog.out -Cplm prog.o -lhooks -lplm
+;     objcopy09 -O srec prog.out prog.s19
 ;
 ; The board: a 68B09 with a 7.3728 MHz crystal (1.8432 MHz E clock), RAM
 ; $0000-$7FFF, an MC6850 ACIA at $A000 (status/control) and $A001 (data),
@@ -26,8 +28,18 @@
 ; one also in D; BYTE results in B, ADDRESS results in D; any register but S
 ; may be changed.
 
+	.TEXT
+	EXPORT	RT_STACKTOP,RT_CYCLES100,RT_TIMEK
+	EXPORT	PLM_EXIT,PLM_HALT,PLM_SETINT
+	EXPORT	PUTCH,GETCH,PUTDEC,EXIT
+	IMPORT	RT_DIV16
+	.DATA
+	IMPORT	RT_ENTRYS	; (crtplm.o has it with its data)
+	.TEXT
+
 RT_STACKTOP	EQU	$6FD0		; below the monitor's RAM
 RT_CYCLES100	EQU	184		; TIME: 1.8432 MHz
+RT_TIMEK	EQU	(RT_CYCLES100-4)/8	; for RT_TIME
 
 ACIA_STAT	EQU	$A000
 ACIA_DATA	EQU	$A001
@@ -161,5 +173,7 @@ SETSAVE	LDB	2,S		; 2 * the interrupt number
 SETSAVE1	RTS
 
 GS_CPUVEC	FDB	$FFF8,$FFF6,$FFFC	; IRQ, FIRQ, NMI
+
+	.DATA
 GS_SAVE	FCB	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0	; per interrupt: address,
 					; 3 bytes, how many were changed

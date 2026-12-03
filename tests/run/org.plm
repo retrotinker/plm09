@@ -1,4 +1,5 @@
-/* PLMCARGS: --org 2000H --vectors */
+/* PLMCARGS: --vectors */
+/* LDARGS: -T2000 */
 /* code at $2000 and a reset vector at $FFFE still run under the simulator */
 ORG: DO;
 PUTDEC: PROCEDURE (N) EXTERNAL; DECLARE N ADDRESS; END PUTDEC;
