@@ -175,4 +175,4 @@ Keep the PL/M-80 reserved words of unimplemented features reserved in the lexer.
 - `.DATA` and `.BSS` are both segment 3, and objcopy09 writes `.BSS` as zeros anyway; an a.out holds only text and data, so a section far away (vectors) needs a script with `OUTPUT_FORMAT(srec)`.
 - ld09 links only modules something refers to, and searches a library only for what is undefined when it is read: `-Cplm prog.o ... -lhooks -lplm`.
 - `as09 -l FILE` writes a listing; errors go to stdout.
-- An unknown name in the operation field is taken for a label, silently (lwasm's `ZMB` assembled to nothing): use only as09's directives (`FCB`, `FDB`, `FCC`, `RMB`, `EQU`, `COMM`, `LOC`, `.TEXT`/`.DATA`, `EXPORT`/`IMPORT`/`ENTRY`).
+- bcc09 1.0.1 or later: as09 reports an unknown operation ("opcode expected"; 1.0.0 took it silently for a label, so lwasm's `ZMB` assembled to nothing), and objcopy09 writes an OS-9 module's edition (1). Use only as09's directives (`FCB`, `FDB`, `FCC`, `RMB`, `EQU`, `COMM`, `LOC`, `.TEXT`/`.DATA`, `EXPORT`/`IMPORT`/`ENTRY`).

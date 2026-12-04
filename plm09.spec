@@ -1,6 +1,6 @@
 Name:           plm09
 Version:        0.7.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        PL/M-80 compiler for the Motorola 6809
 
 License:        MIT
@@ -37,14 +37,15 @@ BuildRequires:  texlive-url
 BuildRequires:  texlive-xcolor
 BuildRequires:  texlive-xurl
 # as09 and ar09, for the runtime libraries; ld09 and objcopy09 for %%check
-BuildRequires:  bcc09
+# (1.0.1: as09 reports an unknown operation, objcopy09 writes OS-9 editions)
+BuildRequires:  bcc09 >= 1.0.1
 # for %%check
 BuildRequires:  sim6809 >= 1.1.0
 BuildRequires:  python3
 BuildRequires:  groff-base
 # plmc09's output is assembled and linked with bcc09's as09 and ld09, and
 # written as S-records, CoCo, FLEX or OS-9 files by its objcopy09
-Requires:       bcc09
+Requires:       bcc09 >= 1.0.1
 # runs programs built with the runtime/sim hooks (it was part of this
 # package before 0.5.0)
 Recommends:     sim6809
@@ -100,6 +101,11 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 %doc docs/plmc09.pdf
 
 %changelog
+* Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-3
+- Requires and BuildRequires bcc09 >= 1.0.1: its as09 reports an
+  unknown operation instead of taking it for a label, and its objcopy09
+  gives OS-9 modules an edition byte (1)
+
 * Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-2
 - The PDF manual is in the new noarch subpackage plm09-doc, which plm09
   Recommends

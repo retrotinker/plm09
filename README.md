@@ -20,7 +20,7 @@ The Fedora RPM puts it in the noarch subpackage plm09-doc.
 
 ## Building
 
-Requires gcc, make, [bcc09](https://github.com/retrotinker/bcc09)'s `as09`
+Requires gcc, make, [bcc09](https://github.com/retrotinker/bcc09) 1.0.1's `as09`
 and `ar09` (which build the runtime libraries; `AS09=...`, `AR09=...` name
 others). `make test` also needs bcc09's `ld09` and `objcopy09`, python3 and
 [sim6809](https://github.com/retrotinker/sim6809) (on PATH, or `make test

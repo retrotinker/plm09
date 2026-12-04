@@ -80,8 +80,8 @@ make install    # copies plmc09 to BINDIR
 
 Programs are assembled and linked with bcc09's `as09`, `ld09` and
 `objcopy09` (and `ar09`, which `make` uses to build the runtime
-libraries), from [bcc09](https://github.com/retrotinker/bcc09), for every
-target, OS-9 modules included. The tests, and the examples in this manual,
+libraries), from [bcc09](https://github.com/retrotinker/bcc09) 1.0.1 or
+later, for every target, OS-9 modules included. The tests, and the examples in this manual,
 run programs in `sim6809`, from the separate
 [sim6809](https://github.com/retrotinker/sim6809) project (it was part of
 plm09 until version 0.5.0); `make test` finds it on PATH, or takes
@@ -1659,9 +1659,8 @@ REENTRANT procedures work, with their frames on the process's stack.
 | data size | the variables and `MEMORY` (as ld09 rounds them) + the `-d` bytes |
 | name | objcopy09's `-n` |
 
-objcopy09 writes no edition byte after the module name, so `os9 ident`
-shows the first byte of the CRC as the "Edition" (lwasm's modules, before
-0.7.0, had edition 1).
+objcopy09 (bcc09 1.0.1 or later) writes edition 1 after the module name,
+as lwasm's modules had; its `-e` sets another.
 
 The `SUM` example compiled with `--os9`:
 
