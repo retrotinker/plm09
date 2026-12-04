@@ -1556,11 +1556,13 @@ declarations: procedures, variables, literals.
   two declarations agree, as with assembly-language EXTERNAL procedures.
 * A PUBLIC procedure's name must not clash with another module's PUBLIC
   name, or with a runtime or hook symbol (`PUTDEC`, `RT_DIV16`, ...).
-  ld09 doesn't report a name that two object files both define (it uses
-  the first file's), and for a name that is also in a library it only
-  warns (`ld09: warning: PUTDEC redefined in file
-  ...libhooks.a(hooks.o); using definition in prog.o`) and uses the
-  object's.
+  ld09 only warns when two linked modules define the same name
+  (`ld09: warning: FOO redefined in file b.o; using definition in a.o`)
+  and uses the first one, the same for an object and a library
+  (`PUTDEC redefined in file ...libhooks.a(hooks.o); using definition in
+  prog.o`). It links a module only if something needs it, so a second
+  definition in a module that nothing else needs is simply left out,
+  without a warning.
 * `INITIAL` and `MEMORY` can be used in every module. INITIAL AT a number,
   INTERRUPT procedures and `--vectors` are only for the main module.
 * **The flags are per module:** the carry and result that PLUS, MINUS,
