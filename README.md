@@ -31,7 +31,7 @@ make install    # copy plmc09 to BINDIR (default /usr/local/bin), its man page
 `make install BINDIR=~/bin` installs elsewhere; `PREFIX` (BINDIR is
 `$(PREFIX)/bin`, MANDIR `$(PREFIX)/share/man`, DATADIR `$(PREFIX)/share`) and
 `DESTDIR` (for staged installs) work as usual. `plmc09 --version` prints its
-version (0.6.0), and `man plmc09` gives a summary of its options. Before
+version (0.7.0), and `man plmc09` gives a summary of its options. Before
 0.6.0 the compiler was called `plmc`.
 
 <!-- installed-paths
@@ -56,7 +56,7 @@ RPM (for `mock`). The RPM build applies a patch, made by
 installed directory, `%{_datadir}/plm09/runtime`, and rebuilds the PDFs. Then:
 
 ```
-sudo dnf install build/rpm/RPMS/x86_64/plm09-0.6.0-*.x86_64.rpm
+sudo dnf install build/rpm/RPMS/x86_64/plm09-0.7.0-*.x86_64.rpm
 ```
 
 It installs plmc09 in `/usr/bin`, its man page, and the runtime in

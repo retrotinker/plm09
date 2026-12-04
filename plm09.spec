@@ -1,5 +1,5 @@
 Name:           plm09
-Version:        0.6.0
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        PL/M-80 compiler for the Motorola 6809
 
@@ -84,6 +84,20 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 %{_datadir}/%{name}/
 
 %changelog
+* Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-1
+- plmc09's output is now for bcc09's as09 and ld09, for every target
+  including OS-9 modules, linked with the new runtime libraries
+  (crtplm.o, crtplmos9.o, libplm.a and each target's libhooks.a) and
+  written out by objcopy09; Requires bcc09 instead of lwtools
+- Removed --org (ld09 -T), --obj (every output is an object), --name and
+  --stack (objcopy09 -n and -d; OS-9 stacks stay 256 bytes)
+- --vectors writes the whole vector table, placed by runtime/vectors.ld
+- INITIAL AT a variable is written in place; INITIAL AT a number is
+  stored at start-up; AT aliases may span several variables
+- Fixed: DATA padding in OS-9 modules, variables AT a fixed address in
+  OS-9 modules (now always extended)
+- %%check no longer needs lwtools or srec2flex
+
 * Thu Dec 03 2026 John W. Linville <linville@tuxdriver.com> - 0.6.0-1
 - The compiler is now plmc09 (was plmc), with man page plmc09.1 and
   manual plmc09.pdf
