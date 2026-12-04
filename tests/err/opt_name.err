@@ -1,0 +1,1 @@
+plmc09: --name is gone (0.7.0): objcopy09 names the module (objcopy09 -O os9 -n NAME)

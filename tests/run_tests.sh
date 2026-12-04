@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # plm09 test runner.  Programs are assembled and linked by bcc09's as09,
 # ld09 and objcopy09 ($AS09, $LD09, $OBJCOPY09), and run in sim6809
-# ($SIM6809), all from PATH by default.  lwasm still assembles the OS-9
-# modules and the test fixtures, and srec2flex ($SREC2FLEX) converts the
-# fixtures for real FLEX.
+# ($SIM6809), all from PATH by default.
 #   run_tests.sh rt|man|lex|parse|err|run|coco|xroar   run one suite
 #   run_tests.sh os9 [N]                   run tests + N fuzz seeds as OS-9 modules
 #   run_tests.sh flex [N]                  run tests + N fuzz seeds as FLEX commands
@@ -11,6 +9,8 @@
 #   run_tests.sh obj                       programs of several modules, linked by ld09
 #   run_tests.sh fuzz [N]                  random expression tests
 #   run_tests.sh one FILE.plm              compile, assemble, simulate one program
+# The test fixtures (stand-in ROMs, helper commands) are as09 sources too,
+# linked by ld09 with their own scripts or addresses (fixture()).
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -54,6 +54,16 @@ link_prog() {
 # an executable from ld09 ($1) as another format ($2: srec, decb, flex) in $3
 convert() {
     "$OBJCOPY09" -O "$2" "$1" "$3" 2>"$3.err" || { cat "$3.err"; return 1; }
+}
+
+# a test fixture: tests/$1.s assembled and linked into $2 with the ld09
+# options that follow (a script that writes S-records, or -T and so on)
+fixture() {
+    local src=$ROOT/tests/$1.s out=$2
+    shift 2
+    "$AS09" -o "$out.o" "$src" >"$out.err" 2>&1 &&
+        "$LD09" -o "$out" "$@" "$out.o" >>"$out.err" 2>&1 && [ ! -s "$out.err" ] ||
+        { cat "$out.err"; return 1; }
 }
 
 # a run test that only the run suite runs: it has compiler or linker
@@ -220,12 +230,12 @@ suite_obj() {
     done
 }
 
-# CoCo hooks in sim6809, against tests/coco/fakerom.asm (a stand-in for
+# CoCo hooks in sim6809, against tests/coco/fakerom.s (a stand-in for
 # the Color BASIC ROM whose fake EXEC also checks the stack on return)
 suite_coco() {
     local rom=$OUT/coco-fakerom.s19 f name base exp
-    if ! lwasm -9 -f srec -o "$rom" "$ROOT/tests/coco/fakerom.asm" 2>"$rom.err"; then
-        bad coco/fakerom "lwasm failed"; cat "$rom.err"; return
+    if ! fixture coco/fakerom "$rom" -S"$ROOT/tests/coco/fakerom.ld" -A PROG=0x3000; then
+        bad coco/fakerom "build failed"; return
     fi
     for f in "$ROOT"/tests/coco/*.plm; do
         [ -e "${f%.plm}.out" ] || continue          # XRoar-only (vsync)
@@ -248,9 +258,8 @@ suite_coco() {
     # pages), against a fake ROM whose EXEC enters it there
     local d=$ROOT/tests/coco/obj m objs=()
     base=$OUT/coco-obj
-    if ! lwasm -9 -f srec -DPROG=3584 -o "$base-rom.s19" "$ROOT/tests/coco/fakerom.asm" \
-            2>"$base-rom.err"; then
-        bad coco/obj "lwasm failed on the fake ROM"; cat "$base-rom.err"; return
+    if ! fixture coco/fakerom "$base-rom.s19" -S"$ROOT/tests/coco/fakerom.ld" -A PROG=0x0E00; then
+        bad coco/obj "the fake ROM's build failed"; return
     fi
     for f in "$d"/main.plm "$d"/util.plm; do
         m=$base-$(basename "$f" .plm)
@@ -335,21 +344,25 @@ suite_xroar() {
 }
 
 # Every run test (and some fuzz programs) again as OS-9 modules: compiled
-# with --os9, assembled with -f os9 and the runtime/os9 hooks, and run by
-# sim6809 --os9 at two different module and data addresses, which must give
-# the same output.  The generated code must contain no absolute calls or
-# jumps and no variable reference that isn't U-relative, and (if toolshed is
-# installed) "os9 ident" must accept the module.
+# with --os9, linked by ld09 -i with crtplmos9.o and the runtime/os9 hooks,
+# made a module by objcopy09 -O os9, and run by sim6809 --os9 at two
+# different module and data addresses, which must give the same output.
+# The generated code must contain no absolute calls or jumps, no variable
+# reference that isn't U-relative, and no fixed-address one that isn't
+# extended, and (if toolshed is installed) "os9 ident" must accept the
+# module.
 OS9_PLACES=("" "--load 0x3123 --data 0x9E00")
 
 os9_build() {     # $1 = source, $2 = base path, [$3 = module name]; module in $2.mod
     # --memory: room for MEMORY (the memory test uses 100 bytes of it)
-    "$PLMC" --os9 --memory 128 ${3:+--name "$3"} -o "$2.asm" "$1" 2>"$2.plmc09.err" || { cat "$2.plmc09.err"; return 1; }
-    lwasm -9 -f os9 -I "$ROOT/runtime" -I "$ROOT/runtime/os9" \
-        --list="$2.lst" -o "$2.mod" "$2.asm" 2>"$2.err" || { cat "$2.err"; return 1; }
+    compile_plm "$1" "$2" --os9 --memory 128 || return 1
+    "$LD09" -i -L"$ROOT/runtime" -L"$ROOT/runtime/os9" -o "$2.aout" -Cplmos9 "$2.o" \
+        -lhooks -lplm >"$2.aout.err" 2>&1 && [ ! -s "$2.aout.err" ] || { cat "$2.aout.err"; return 1; }
+    "$OBJCOPY09" -O os9 -n "${3:-plmtest}" -v 1 -d 256 "$2.aout" "$2.mod" 2>"$2.mod.err" ||
+        { cat "$2.mod.err"; return 1; }
 }
 
-os9_check_pic() {   # $1 = name, $2 = generated .asm
+os9_check_pic() {   # $1 = name, $2 = generated .s
     # absolute = operand without an index register (JMP D,X is fine)
     if grep -nE '^[[:space:]]+(JSR|JMP)[[:space:]]+[^,[:space:]]+([[:space:]]|$)' "$2" >"$2.pic"; then
         bad "$1" "absolute JSR/JMP in --os9 output"; cat "$2.pic"; return 1
@@ -360,7 +373,11 @@ os9_check_pic() {   # $1 = name, $2 = generated .asm
     if grep -nE '^[[:space:]]+[A-Z]+[[:space:]]+M[0-9]*_[A-Z0-9]+(\+[0-9]+)?,' "$2" >"$2.pic"; then
         bad "$1" "fixed-address (AT) variable reference that is relative"; cat "$2.pic"; return 1
     fi
-    if command -v os9 >/dev/null && ! os9 ident "${2%.asm}.mod" 2>&1 | grep -q 'CRC.*(Good)'; then
+    # (DP is the data area's page in an OS-9 process, so never direct)
+    if grep -nE '^[[:space:]]+[A-Z]+[[:space:]]+M[0-9]*_' "$2" >"$2.pic"; then
+        bad "$1" "fixed-address (AT) variable reference that isn't extended (>)"; cat "$2.pic"; return 1
+    fi
+    if command -v os9 >/dev/null && ! os9 ident "${2%.s}.mod" 2>&1 | grep -q 'CRC.*(Good)'; then
         bad "$1" "os9 ident does not accept the module"; return 1
     fi
 }
@@ -383,7 +400,7 @@ suite_os9() {
         name=os9/$(basename "$f" .plm)
         base=$OUT/os9-$(basename "$f" .plm)
         os9_build "$f" "$base" || { bad "$name" "build failed"; continue; }
-        os9_check_pic "$name" "$base.asm" || continue
+        os9_check_pic "$name" "$base.s" || continue
         # tests with fixed addresses, vectors and so on: build and check only
         sim_only "$f" && { ok; continue; }
         exp=$base.expected
@@ -398,7 +415,7 @@ suite_os9() {
         echo "rc=0" >>"$base.expected"
         if ! os9_build "$base.plm" "$base"; then
             bad "os9/fuzz/$seed" "build failed"
-        elif os9_check_pic "os9/fuzz/$seed" "$base.asm" &&
+        elif os9_check_pic "os9/fuzz/$seed" "$base.s" &&
              os9_run "os9/fuzz/$seed" "$base.mod" /dev/null "$base.expected"; then
             ok
             continue
@@ -477,13 +494,13 @@ suite_flex() {
 
 # The run tests with the hooks for Wichit Sirichote's 6809 Microprocessor
 # Kit, in sim6809 with an MC6850 ACIA at $A000 (--acia) and SWI executed
-# (--swi), and tests/kswichit/fakemon.asm standing in for the kit's
+# (--swi), and tests/kswichit/fakemon.s standing in for the kit's
 # monitor (loaded last, so its reset entry wins).  CR LF output is
 # compared as LF.
 suite_kswichit() {
     local mon=$OUT/kswichit-fakemon.s19 f name base exp
-    if ! lwasm -9 -f srec -o "$mon" "$ROOT/tests/kswichit/fakemon.asm" 2>"$mon.err"; then
-        bad kswichit/fakemon "lwasm failed"; cat "$mon.err"; return
+    if ! fixture kswichit/fakemon "$mon" -S"$ROOT/tests/kswichit/fakemon.ld"; then
+        bad kswichit/fakemon "build failed"; return
     fi
     for f in "$ROOT"/tests/run/*.plm "$ROOT"/tests/kswichit/*.plm; do
         sim_only "$f" && continue
@@ -645,7 +662,7 @@ PY
 # a copy of the disk with tools/flexdisk.py, and the STARTUP file EXECs a
 # command file that runs each one as "P,Tnn" (output to the printer, which
 # XRoar appends to a file), after "P,MARK" (a separator line), then DONE
-# (tests/flex/done.asm at $C600, where XRoar traps and quits).  The copy's
+# (tests/flex/done.s at $C600, where XRoar traps and quits).  The copy's
 # boot image (the FLEX that DragonDOS loads, at track 1 sector 1) is
 # patched not to ask for the date: XRoar's -type only reaches BASIC, not
 # FLEX's keyboard driver.  Tests with PLMCARGS or an input file are skipped
@@ -656,19 +673,18 @@ suite_dragonflex() {
     local fd=(python3 -I "$ROOT/tools/flexdisk.py" "$img") f name base n=0 names=()
     command -v xroar >/dev/null || { echo "dragonflex: xroar not found (skipped)"; exit 0; }
     [ -r "$disk" ] || { echo "dragonflex: no Dragon FLEX disk image at $disk (set FLEX_DISK; skipped)"; exit 0; }
-    local S2F                  # (only this suite's fixtures still need it)
-    S2F=$(command -v "${SREC2FLEX:-srec2flex}") ||
-        { echo "${SREC2FLEX:-srec2flex} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
     cp "$disk" "$img"
     # FLEX's cold start calls its date prompt at $CA02 (JSR $CAAC): skip it
     if ! "${fd[@]}" patch @1/1 CA02 BDCAAC 121212; then
         bad dragonflex "this FLEX boot image can't be patched (Compusense FLEX 1.2/1.3 expected)"; return
     fi
+    local prog at
     for prog in done mark; do
-        if ! lwasm -9 -f srec -o "$OUT/dragonflex-$prog.s19" "$ROOT/tests/flex/$prog.asm" 2>"$OUT/dragonflex-$prog.err" ||
-           ! "$S2F" "$OUT/dragonflex-$prog.s19" "$OUT/dragonflex-$prog.cmd" ||
+        at=C600; [ "$prog" = mark ] && at=C100      # (see the sources)
+        if ! fixture "flex/$prog" "$OUT/dragonflex-$prog.aout" -T"$at" ||
+           ! convert "$OUT/dragonflex-$prog.aout" flex "$OUT/dragonflex-$prog.cmd" ||
            ! "${fd[@]}" put "$OUT/dragonflex-$prog.cmd" "${prog^^}.CMD"; then
-            bad dragonflex "cannot build tests/flex/$prog.asm"; return
+            bad dragonflex "cannot build tests/flex/$prog.s"; return
         fi
     done
     : >"$list"
@@ -758,10 +774,11 @@ suite_nitros9() {
         n=$((n + 1))
     done
     # last: tdone reads $FF6A, which XRoar traps on to quit
-    if ! lwasm -9 -f os9 -o "$OUT/nitros9-done.mod" "$ROOT/tests/nitros9/done.asm" 2>"$OUT/nitros9-done.err" ||
+    if ! fixture nitros9/done "$OUT/nitros9-done.aout" -i ||
+       ! "$OBJCOPY09" -O os9 -n tdone -v 1 -d 64 "$OUT/nitros9-done.aout" "$OUT/nitros9-done.mod" ||
        ! os9 copy -r "$OUT/nitros9-done.mod" "$img,CMDS/tdone" >/dev/null ||
        ! os9 attr -e -pe "$img,CMDS/tdone" >/dev/null; then
-        bad nitros9 "cannot build tests/nitros9/done.asm"; return
+        bad nitros9 "cannot build tests/nitros9/done.s"; return
     fi
     printf 'echo done >/dd/done.txt\rtdone\r' >>"$script"
     os9 copy -r -l "$script" "$img,startup" >/dev/null

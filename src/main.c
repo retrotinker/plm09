@@ -19,9 +19,7 @@ static void usage(FILE *f)
             "  -o FILE       output assembly file, for as09 (default: stdout)\n"
             "  -I DIR        look for $INCLUDE files in DIR too\n"
             "  --vectors     also emit the vector table at $FFF0 (link with vectors.ld)\n"
-            "  --os9         generate a position-independent OS-9 program module (lwasm)\n"
-            "  --stack N     with --os9: stack bytes in the data area (default 256)\n"
-            "  --name NAME   with --os9: module name (default: the program's name)\n"
+            "  --os9         generate a position-independent OS-9 program module\n"
             "  --memory N    with --os9: bytes of the data area for MEMORY (default 0)\n"
             "  --tokens      print the token stream and stop\n"
             "  --ast         print the syntax tree and stop\n"
@@ -58,24 +56,11 @@ static int parse_addr(const char *s, unsigned long *out)
     return *s && !*end && !errno && *out <= 0xffff;
 }
 
-/* OS-9 module names: a letter, then letters, digits, '_', '.' or '$' */
-static int valid_module_name(const char *s)
-{
-    size_t n = strlen(s);
-
-    if (n < 1 || n > 29 || !isalpha((unsigned char)s[0]))
-        return 0;
-    for (size_t i = 1; i < n; i++)
-        if (!isalnum((unsigned char)s[i]) && !strchr("_.$", s[i]))
-            return 0;
-    return 1;
-}
-
 int main(int argc, char **argv)
 {
-    const char *path = NULL, *out_path = NULL, *mod_name = NULL;
-    int tokens = 0, ast = 0, vectors = 0, os9 = 0, stack_given = 0, memory_given = 0;
-    unsigned long stack = 256, memory = 0;
+    const char *path = NULL, *out_path = NULL;
+    int tokens = 0, ast = 0, vectors = 0, os9 = 0, memory_given = 0;
+    unsigned long memory = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -95,15 +80,11 @@ int main(int argc, char **argv)
             os9 = 1;
         } else if (!strcmp(a, "--obj")) {
             fatal("--obj is gone (0.7.0): every module is an object for ld09");
-        } else if (!strcmp(a, "--name") && i + 1 < argc) {
-            mod_name = argv[++i];
-            if (!valid_module_name(mod_name))
-                fatal("bad --name '%s' (1-29 letters, digits, '_', '.' or '$', starting with a letter)",
-                      mod_name);
-        } else if (!strcmp(a, "--stack") && i + 1 < argc) {
-            if (!parse_addr(argv[++i], &stack) || stack < 32)
-                fatal("bad --stack size '%s' (32 to 65535 bytes)", argv[i]);
-            stack_given = 1;
+        } else if (!strcmp(a, "--name")) {
+            fatal("--name is gone (0.7.0): objcopy09 names the module (objcopy09 -O os9 -n NAME)");
+        } else if (!strcmp(a, "--stack")) {
+            fatal("--stack is gone (0.7.0): objcopy09 sets the stack size (objcopy09 -O os9 "
+                  "-d N; plm09 uses -d 256)");
         } else if (!strcmp(a, "--memory") && i + 1 < argc) {
             if (!parse_addr(argv[++i], &memory))
                 fatal("bad --memory size '%s' (0 to 65535 bytes)", argv[i]);
@@ -128,10 +109,6 @@ int main(int argc, char **argv)
 
     if (os9 && vectors)
         fatal("--vectors cannot be used with --os9 (OS-9 modules are position-independent)");
-    if (stack_given && !os9)
-        fatal("--stack is only used with --os9");
-    if (mod_name && !os9)
-        fatal("--name is only used with --os9");
     if (memory_given && !os9)
         fatal("--memory is only used with --os9 (elsewhere MEMORY is all memory after the program)");
 
@@ -149,7 +126,7 @@ int main(int argc, char **argv)
     sema_pic = os9;
     sema_program(prog);
 
-    CodegenOptions opt = { vectors, os9, (unsigned)stack, (unsigned)memory, mod_name };
+    CodegenOptions opt = { vectors, os9, (unsigned)memory };
     FILE *f = stdout;
     if (out_path && !(f = fopen(out_path, "w")))
         fatal("%s: %s", out_path, strerror(errno));

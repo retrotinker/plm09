@@ -1,0 +1,1 @@
+plmc09: --stack is gone (0.7.0): objcopy09 sets the stack size (objcopy09 -O os9 -d N; plm09 uses -d 256)

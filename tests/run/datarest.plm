@@ -1,0 +1,11 @@
+/* DATA with fewer values than its storage: the rest reads as 0, in the
+   code's image (RMB) and in an OS-9 module, where the os9 suite runs it */
+DATAREST: DO;
+PUTDEC: PROCEDURE (N) EXTERNAL; DECLARE N ADDRESS; END PUTDEC;
+DECLARE D (4) BYTE DATA (7);
+DECLARE W (3) ADDRESS DATA (1234);
+CALL PUTDEC(D(0));                                   /* 7 */
+CALL PUTDEC(D(1) + D(2) + D(3));                     /* 0 */
+CALL PUTDEC(W(0));                                   /* 1234 */
+CALL PUTDEC(W(1) OR W(2));                           /* 0 */
+END DATAREST;

@@ -100,7 +100,9 @@ static const char *var_ref(const char *name, unsigned offset)
     if (offset)
         snprintf(off, sizeof off, "+%u", offset & 0xffff);
     const Symbol *v = find_var(name);
-    snprintf(b, sizeof bufs[0], "%s%s%s", name, off,
+    /* in an OS-9 process DP is the data area's page, not 0: a variable AT
+       a fixed address is reached extended (>), never direct */
+    snprintf(b, sizeof bufs[0], "%s%s%s%s", pic && v && v->absolute ? ">" : "", name, off,
              in_frame(v) ? ",Y" : pic ? pic_suffix(name) : "");
     return b;
 }
@@ -1260,11 +1262,12 @@ static void emit_init(const Symbol *v, const char *label, int is_template)
     }
     fputc('\n', out);
     unsigned rest = var_bytes(v) - used;
-    if (!is_template && rest)       /* the uninitialized remainder */
-        emit("%s\t%u", pic && v->init == INIT_DATA ? "ZMB" : "RMB", rest);
+    if (!is_template && rest)       /* the uninitialized remainder (zeros in */
+        emit("RMB\t%u", rest);      /* the image, so DATA's rest reads as 0) */
 }
 
 static int *tpl;                    /* --os9: template label per sema_vars entry */
+static unsigned long data_area_size; /* --os9: the variables' and MEMORY's bytes */
 
 /* INITIAL values copied in at start-up: all of them in an --os9 module,
    and elsewhere those AT a number (which an object file can't ORG to) */
@@ -1509,11 +1512,61 @@ static void emit_frame(const Proc *p)
     }
 }
 
+/* --os9: the variables as offsets in the data area (U-relative), all in
+   the common block RT_DATA, which crtplmos9.o checks is at its start; the
+   offsets come before the code, so that as09 can use short forms.  Then
+   MEMORY (--memory bytes).  Aliases of DATA variables, which are labels
+   in the code, come after it (emit_code_aliases). */
+static void emit_data_area(unsigned memory)
+{
+    unsigned long off = 0;
+
+    fprintf(out, "\n; variables: offsets in the data area (U-relative)\n");
+    if (sema_goto_out) {
+        fprintf(out, "RT_MAINS\tEQU\t%lu\t\t; main program's S\n", off);
+        off += 2;
+    }
+    if (sema_carry || sema_half) {
+        fprintf(out, "RT_CC\tEQU\t%lu\t\t; carry (bit 0) and half carry of the last + - ...\n", off);
+        off += 1;
+    }
+    if (sema_result) {
+        fprintf(out, "RT_RES\tEQU\t%lu\t\t; and its result, for ZERO SIGN PARITY\n", off);
+        off += 2;
+    }
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *v = sema_vars.items[i];
+        if (v->init == INIT_DATA || in_frame(v) || v->at)
+            continue;                       /* in the code, on the stack, or an alias */
+        fprintf(out, "%s\tEQU\t%lu\n", v->asm_name, off);
+        off += var_bytes(v);
+    }
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *v = sema_vars.items[i];
+        if (v->at && v->init != INIT_DATA && !in_frame(v) && !v->in_code)
+            fprintf(out, "%s\tEQU\t%s\n", v->asm_name, at_text(v));
+    }
+    fprintf(out, "RT_MEMORY\tEQU\t%lu\t\t; MEMORY (--memory: %u bytes)\n", off, memory);
+    off += memory;
+    if (off > 0xffff)
+        fatal("the variables and MEMORY take more than 65535 bytes");
+    data_area_size = off;
+}
+
+static void emit_code_aliases(void)
+{
+    for (int i = 0; i < sema_vars.len; i++) {
+        const Symbol *v = sema_vars.items[i];
+        if (v->at && v->init != INIT_DATA && !in_frame(v) && v->in_code)
+            fprintf(out, "%s\tEQU\t%s\t\t; (an alias of DATA)\n", v->asm_name, at_text(v));
+    }
+}
+
 /* the variables, in declaration order (an alias may span several), then
-   the aliases: in an as09 object's .DATA, or an --os9 module's data area */
+   the aliases, in an as09 object's .DATA */
 static void emit_variables(void)
 {
-    fprintf(out, "\n; variables%s\n", pic ? " (data area, U-relative)" : "");
+    fprintf(out, "\n; variables\n");
     if (sema_goto_out)
         fprintf(out, "RT_MAINS\tRMB\t2\t\t; main program's S\n");
     if (sema_carry || sema_half)
@@ -1528,7 +1581,7 @@ static void emit_variables(void)
             continue;
         if (image && image[i])              /* with INITIAL AT values in it */
             emit_image(v->asm_name, image[i], var_bytes(v));
-        else if (v->init == INIT_INITIAL && !pic)
+        else if (v->init == INIT_INITIAL)
             emit_init(v, v->asm_name, 0);   /* loaded with the program */
         else
             fprintf(out, "%s\tRMB\t%u\n", v->asm_name, var_bytes(v));
@@ -1631,8 +1684,6 @@ static void emit_public_entry(const Proc *p)
 
 static void emit_code(const Program *prog, int with_main)
 {
-    int copies = 0;
-
     if (!with_main)
         goto procedures;
     fprintf(out, "\n; program %s\nPLM_MAIN\n", prog->name);
@@ -1718,22 +1769,7 @@ procedures:
         emit("RTI\t\t\t; restores CC: interrupts enabled again");
     }
 
-    emit_code_data();
-    if (!pic)
-        return;                     /* ld09 links the runtime and the hooks */
-
-    /* --os9: lwasm assembles the runtime and the hooks with the module */
-    for (int i = 0; i < sema_vars.len; i++)
-        copies |= needs_template(sema_vars.items[i]);
-    fputc('\n', out);
-    if (copies || sema_uses_copy)
-        fprintf(out, "RT_NEED_COPY\tEQU\t1\n");
-    if (sema_uses_time)
-        fprintf(out, "RT_NEED_TIME\tEQU\t1\n");
-    if (sema_uses_parity)
-        fprintf(out, "RT_NEED_PARITY\tEQU\t1\n");
-    emit("INCLUDE\t\"plm_rt.asm\"");
-    emit("INCLUDE\t\"plm_hooks.asm\"");
+    emit_code_data();               /* ld09 links the runtime and the hooks */
 }
 
 void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
@@ -1752,24 +1788,27 @@ void codegen(FILE *f, const Program *prog, const CodegenOptions *opt)
         build_images();
 
     if (opt->os9) {
-        /* OS-9 program module: inside MOD ... EMOD, RMB reserves space in
-           the process's data area (offsets from U), not in the module.
-           Variables come first so lwasm knows their offsets and can use
-           short U-relative forms. */
-        fprintf(out, "; generated by plmc09 from %s (OS-9 program module)\n", src_name);
-        emit("PRAGMA\t6809");
-        emit("MOD\tRT_EOM,RT_NAME,$11,$81,RT_START,RT_SIZE\t; Prgrm+Objct, ReEnt rev 1");
-        emit_variables();
-        fprintf(out, "\nRT_NAME\tFCS\t/%s/\n", opt->name ? opt->name : prog->name);
-        emit("FCB\t1\t\t; edition");
-        emit("INCLUDE\t\"plm_crt0_os9.asm\"");
+        /* an OS-9 program module's object, for as09, ld09 -i (data at 0)
+           and objcopy09 -O os9, which writes the module header, name and
+           CRC: position-independent code (LBSR, ,PCR) in .TEXT, the
+           variables U-relative in the common block RT_DATA, the start of
+           the data area.  The offsets come first, for short forms. */
+        fprintf(out, "; generated by plmc09 from %s (OS-9 module, for as09, ld09 -i and "
+                "objcopy09 -O os9)\n", src_name);
+        emit(".TEXT");
+        emit("EXPORT\tPLM_MAIN");
+        emit_data_area(opt->memory);
         emit_code(prog, 1);
         emit_pools();
-        fprintf(out, "\nRT_MEMORY\tRMB\t%u\t\t; MEMORY (--memory)\n", opt->memory);
-        fprintf(out, "RT_STACK\tRMB\t%u\t\t; stack space (--stack)\n", opt->stack);
-        fprintf(out, "RT_SIZE\tEQU\t.\t\t; data area size\n");
-        emit("EMOD");
-        fprintf(out, "RT_EOM\tEQU\t*\n");
+        emit_code_aliases();
+        fprintf(out, "\n\t.DATA\n");
+        fprintf(out, "RT_DATA\tCOMM\t%lu\t\t; the variables and MEMORY\n",
+                data_area_size ? data_area_size : 1);
+        emit(".TEXT");
+        if (imports.len)
+            fputc('\n', out);
+        for (int k = 0; k < imports.len; k++)
+            emit("IMPORT\t%s", (const char *)imports.items[k]);
         emit("END");
         return;
     }

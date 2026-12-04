@@ -8,7 +8,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # Fedora, as the RPM is built for, with lwtools from its repositories
+    # Fedora, as the RPM is built for
     container: fedora:44
     strategy:
       fail-fast: false
@@ -17,7 +17,7 @@ jobs:
     name: check (${{ matrix.cc }})
     steps:
       - name: Install the build and test tools
-        run: dnf install -y make ${{ matrix.cc }} lwtools python3 groff-base diffutils
+        run: dnf install -y make ${{ matrix.cc }} python3 groff-base diffutils
       - uses: actions/checkout@v7
       # the tests run programs in sim6809: its
       # current master, so a simulator change that breaks plm09 shows here

@@ -13,33 +13,31 @@ PLMC_OBJS := $(PLMC_SRCS:src/%.c=$(BUILD)/src/%.o)
 
 PLMC := $(BUILD)/plmc09
 
-# the tests run programs in sim6809, and the dragonflex suite converts its
-# fixtures with srec2flex, both from the sim6809 project
-# (https://github.com/retrotinker/sim6809)
+# the tests run programs in sim6809 (https://github.com/retrotinker/sim6809)
 SIM6809   ?= sim6809
-SREC2FLEX ?= srec2flex
 # the runtime libraries are built, and programs assembled and linked, with
 # bcc09's tools (https://github.com/retrotinker/bcc09)
 AS09      ?= as09
 AR09      ?= ar09
 LD09      ?= ld09
 OBJCOPY09 ?= objcopy09
-export SIM6809 SREC2FLEX AS09 LD09 OBJCOPY09
+export SIM6809 AS09 LD09 OBJCOPY09
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 MANDIR ?= $(PREFIX)/share/man
 DATADIR ?= $(PREFIX)/share
-RUNTIME_DIRS := $(sort $(dir $(wildcard runtime/*/plm_hooks.asm runtime/*/hooks.s)))
+RUNTIME_DIRS := $(sort $(dir $(wildcard runtime/*/hooks.s)))
 
 # the runtime for ld09, built in place so that -L runtime -L runtime/TARGET
 # finds it in the source tree as in the installed one: crtplm.o (the
-# start-up code, ld09 -Cplm), libplm.a (one module per routine, so ld09
-# links only those a program uses) and each target's libhooks.a
+# start-up code, ld09 -Cplm; crtplmos9.o for OS-9 modules, -Cplmos9),
+# libplm.a (one module per routine, so ld09 links only those a program
+# uses) and each target's libhooks.a
 RT_MODULES := mul16 div16 copy time parity
 RT_LIB_OBJS := $(RT_MODULES:%=runtime/%.o)
 HOOK_LIBS := $(patsubst %/hooks.s,%/libhooks.a,$(wildcard runtime/*/hooks.s))
-RUNTIME_LIBS := runtime/crtplm.o runtime/libplm.a $(HOOK_LIBS)
+RUNTIME_LIBS := runtime/crtplm.o runtime/crtplmos9.o runtime/libplm.a $(HOOK_LIBS)
 MANPAGES := docs/man/plmc09.1
 
 N ?= 200
@@ -53,6 +51,9 @@ all: $(PLMC) runtime
 runtime: $(RUNTIME_LIBS)
 
 runtime/crtplm.o: runtime/crt0.s
+	$(AS09) -o $@ $<
+
+runtime/crtplmos9.o: runtime/crt0os9.s
 	$(AS09) -o $@ $<
 
 runtime/%.o: runtime/%.s
@@ -91,11 +92,11 @@ install: all
 	install -m 755 $(PLMC) $(DESTDIR)$(BINDIR)
 	install -m 644 $(MANPAGES) $(DESTDIR)$(MANDIR)/man1
 	install -d $(DESTDIR)$(DATADIR)/plm09/runtime
-	install -m 644 runtime/*.asm runtime/*.ld runtime/*.s runtime/crtplm.o runtime/libplm.a \
-		$(DESTDIR)$(DATADIR)/plm09/runtime
+	install -m 644 runtime/*.ld runtime/*.s runtime/crtplm.o runtime/crtplmos9.o \
+		runtime/libplm.a $(DESTDIR)$(DATADIR)/plm09/runtime
 	for d in $(RUNTIME_DIRS); do \
 		install -d $(DESTDIR)$(DATADIR)/plm09/$$d && \
-		install -m 644 $$(ls $$d*.asm $$d*.s $$d*.link $$d*.a 2>/dev/null) \
+		install -m 644 $$(ls $$d*.s $$d*.a 2>/dev/null) \
 			$(DESTDIR)$(DATADIR)/plm09/$$d || exit 1; \
 	done
 

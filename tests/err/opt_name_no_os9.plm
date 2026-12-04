@@ -1,3 +1,0 @@
-/* PLMCARGS: --name FOO */
-T: DO;
-END T;

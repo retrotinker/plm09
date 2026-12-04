@@ -6,13 +6,14 @@
 ; SWI vectored to the monitor), then runs the program at $0200, as GO
 ; does.  Its SWI handler checks that the program put the RAM vectors
 ; back and ends the simulation with B, the program's exit status (98 if
-; a vector wasn't restored).  Assemble to S-records and load AFTER the
-; program, so this END wins.
-	PRAGMA	6809
+; a vector wasn't restored).  Linked by ld09 with fakemon.ld, which places
+; it at $C000 and the vectors at $FFF6 and writes S-records; load them
+; AFTER the program, so this entry point wins.
+	.TEXT
+	ENTRY	RESET
 SIM_IO	EQU	$FF00
 TICK	EQU	$700E
 
-	ORG	$C000
 RESET	LDS	#$7FF0
 	LDA	#$7E		; JMP
 	STA	$7FF0
@@ -48,10 +49,10 @@ SWISERV	LDA	$7FF0
 BAD	LDB	#98
 	STB	SIM_IO+2
 
-	ORG	$FFF6
+	LOC	15		; (fakemon.ld: at $FFF6)
 	FDB	$7FF6		; FIRQ
 	FDB	$7FF0		; IRQ
 	FDB	SWISERV		; SWI
 	FDB	$7FF3		; NMI
 	FDB	RESET
-	END	RESET
+	END
