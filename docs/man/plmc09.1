@@ -1,4 +1,4 @@
-.TH PLMC09 1 2026-12-03 plm09 "plm09 Manual"
+.TH PLMC09 1 2026-12-04 plm09 "plm09 Manual"
 .SH NAME
 plmc09 \- PL/M-80 compiler for the Motorola 6809
 .SH SYNOPSIS
@@ -13,10 +13,6 @@ plmc09 \- PL/M-80 compiler for the Motorola 6809
 .B plmc09 \-\-os9
 .RB [ \-o
 .IR file ]
-.RB [ \-\-stack
-.IR n ]
-.RB [ \-\-name
-.IR name ]
 .RB [ \-\-memory
 .IR n ]
 .I file.plm
@@ -30,12 +26,10 @@ compiles a PL/M-80 program, or one module of a program, into 6809
 assembly language for bcc09's
 .BR as09 (1),
 which assembles it into an object file for the linker
-.BR ld09 (1).
-OS-9 modules
-.RB ( \-\-os9 )
-are written for
-.BR lwasm (1)
-instead.
+.BR ld09 (1);
+.BR objcopy09 (1)
+then writes the linked program as S-records, a CoCo .BIN file, a FLEX
+command or an OS-9 module.
 It implements PL/M-80 as described in Intel's
 .I PL/M-80 Programming Manual
 (9800268B): BYTE and ADDRESS variables, arrays, structures, BASED
@@ -134,13 +128,22 @@ Modules call each other's PUBLIC procedures through EXTERNAL declarations.
 .PP
 An OS-9 module, compiled with
 .BR \-\-os9 ,
-is assembled by lwasm with the
+is linked with its data at 0
+.RB ( \-i ,
+reached through U), the OS-9 start-up code
+.I crtplmos9.o
+and the
 .I os9
-hooks:
+hooks, then made a module by objcopy09, which writes the header, the
+name and the CRC, with
+.B \-d
+bytes of stack in the data area (plm09 uses 256):
 .PP
 .RS
 .EX
-lwasm \-9 \-f os9 \-I runtime \-I runtime/os9 \-o prog prog.asm
+as09 \-o prog.o prog.s
+ld09 \-i \-Lruntime \-Lruntime/os9 \-o prog.out \-Cplmos9 prog.o \-lhooks \-lplm
+objcopy09 \-O os9 \-n prog \-v 1 \-d 256 prog.out prog
 .EE
 .RE
 .SH OPTIONS
@@ -177,17 +180,8 @@ which puts it at $FFF0 and has ld09 write S-records itself.
 .TP
 .B \-\-os9
 Generate a position-independent, reentrant OS-9 program module.
-Variables are kept in the process's data area and addressed through U.
-.TP
-.BI \-\-stack " n"
-With
-.BR \-\-os9 :
-bytes of stack to reserve in the data area (default 256, at least 32).
-.TP
-.BI \-\-name " name"
-With
-.BR \-\-os9 :
-the module name (default: the program's name).
+Variables are kept in the process's data area, in one common block at its
+start, and addressed through U.
 .TP
 .BI \-\-memory " n"
 With
@@ -223,15 +217,20 @@ An error in the program, or a file that couldn't be read or written.
 .B 2
 A usage error.
 .PP
-Before 0.7.0, plmc09 wrote lwasm source for every target and had the
-options
+Before 0.7.0, plmc09 wrote lwasm source and had the options
 .B \-\-org
 (now ld09's
-.BR \-T )
-and
+.BR \-T ),
 .B \-\-obj
-(now every output is an object); it rejects them with a message saying
-so.
+(now every output is an object), and for OS-9 modules
+.B \-\-name
+and
+.B \-\-stack
+(now objcopy09's
+.B \-n
+and
+.BR \-d );
+it rejects them with a message saying so.
 .SH EXAMPLES
 Compile, assemble, link and run a program in the simulator:
 .PP
@@ -249,8 +248,11 @@ Build an OS-9 module:
 .PP
 .RS
 .EX
-plmc09 \-\-os9 \-\-name sum \-o sum.asm sum.plm
-lwasm \-9 \-f os9 \-I runtime \-I runtime/os9 \-o sum sum.asm
+plmc09 \-\-os9 \-o sum.s sum.plm
+as09 \-o sum.o sum.s
+ld09 \-i \-Lruntime \-Lruntime/os9 \-o sum.out \-Cplmos9 sum.o \-lhooks \-lplm
+objcopy09 \-O os9 \-n sum \-v 1 \-d 256 sum.out sum
+sim6809 \-\-os9 sum
 .EE
 .RE
 .PP
@@ -283,8 +285,7 @@ objcopy09 \-O decb hello.out HELLO.BIN
 .BR as09 (1),
 .BR ld09 (1),
 .BR objcopy09 (1),
-.BR sim6809 (1),
-.BR lwasm (1)
+.BR sim6809 (1)
 .PP
 The plmc09 manual,
 .I docs/plmc09.pdf

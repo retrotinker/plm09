@@ -20,10 +20,8 @@ assembler of the [bcc09](https://github.com/retrotinker/bcc09) tools. Each
 module is assembled by as09 into an object file, **ld09** links the object
 files with plm09's start-up code, runtime library and hooks into a program
 at the address you choose, and **objcopy09** writes whatever binary format
-the target needs: S-records, Disk BASIC `.BIN` files or FLEX `.CMD` files.
-The one exception is `--os9`: OS-9 modules are still assembled by **lwasm**,
-the assembler in the lwtools package (version 4.24 or later), which writes
-the finished module.
+the target needs: S-records, Disk BASIC `.BIN` files, FLEX `.CMD` files or
+OS-9 modules.
 
 The compiler is not tied to any particular machine. Everything that depends on
 the hardware lives in a small **hooks library** that ld09 links in, chosen
@@ -33,17 +31,19 @@ with a library directory (`-L`). Eight sets of hooks come with plmc09:
 |---|---|
 | `runtime/sim/` | [sim6809](https://github.com/retrotinker/sim6809), the headless simulator used by the test suite |
 | `runtime/coco/` | the Tandy Color Computer 1, 2 and 3 under Color BASIC |
-| `runtime/os9/` | OS-9 and NitrOS-9 (Level 1 and 2), for modules built with `--os9` (an lwasm hooks file) |
+| `runtime/os9/` | OS-9 and NitrOS-9 (Level 1 and 2), for modules built with `--os9` and made by `objcopy09 -O os9` |
 | `runtime/flex/` | the FLEX 9 disk operating system, for `.CMD` commands made by `objcopy09 -O flex` |
 | `runtime/simon6809/` | the Simon6809 board, under its BUGGY monitor |
 | `runtime/kswichit/` | Wichit Sirichote's 6809 Microprocessor Kit, under its monitor |
 | `runtime/searle6809/` | Grant Searle's 6809 SBC (and boards built from it), under ASSIST09 or BASIC |
 | `runtime/example/` | a template for a board with an MC6850 ACIA serial port (to copy and edit) |
 
-Before version 0.7.0, plmc09 wrote lwasm source for every target, which
-INCLUDEd the runtime and the hooks file (`plm_hooks.asm`) found on lwasm's
-include path, and had `--org` and `--obj` options. Those are gone: every
-output is now an object for ld09 (see [Modules and linking]).
+Before version 0.7.0, plmc09 wrote source for the lwasm assembler (from
+lwtools) for every target, which INCLUDEd the runtime and the hooks file
+(`plm_hooks.asm`) found on lwasm's include path, and had `--org`, `--obj`,
+`--name` and `--stack` options. Those are gone: every output is now an
+object for ld09 (see [Modules and linking]), and lwtools is no longer
+needed.
 
 **Main features**
 
@@ -80,12 +80,12 @@ make install    # copies plmc09 to BINDIR
 
 Programs are assembled and linked with bcc09's `as09`, `ld09` and
 `objcopy09` (and `ar09`, which `make` uses to build the runtime
-libraries), from [bcc09](https://github.com/retrotinker/bcc09). OS-9
-modules need lwasm from lwtools. The tests, and the examples in this manual,
+libraries), from [bcc09](https://github.com/retrotinker/bcc09), for every
+target, OS-9 modules included. The tests, and the examples in this manual,
 run programs in `sim6809`, from the separate
 [sim6809](https://github.com/retrotinker/sim6809) project (it was part of
-plm09 until version 0.5.0), whose `srec2flex` the `dragonflex` suite also
-uses; `make test` finds them on PATH, or takes `SIM6809=` and `SREC2FLEX=`.
+plm09 until version 0.5.0); `make test` finds it on PATH, or takes
+`SIM6809=`.
 
 `BINDIR` defaults to `$(PREFIX)/bin`, and `PREFIX` to `/usr/local`; for
 example `make install BINDIR=~/bin`. `DESTDIR` is put in front for staged
@@ -101,8 +101,8 @@ in this manual use that directory.
 The runtime and hooks files go to `DATADIR/plm09/runtime` (`DATADIR`
 defaults to `$(PREFIX)/share`): with an installed plmc09, write
 `-L/usr/local/share/plm09/runtime -L/usr/local/share/plm09/runtime/sim`
-wherever this manual has `-Lruntime -Lruntime/sim` (and the same for
-lwasm's `-I` with `--os9`).
+wherever this manual has `-Lruntime -Lruntime/sim` (and the same for the
+other hooks directories).
 <!-- /source-paths -->
 
 `make rpm` builds a Fedora RPM from `plm09.spec` (from the release tag, or
@@ -150,7 +150,7 @@ same for every target but two parts:
 `-Cplm` links `runtime/crtplm.o`, the start-up code, first, and `-lplm`
 links from `runtime/libplm.a` the runtime routines the program uses.
 `objcopy09 -O srec` writes S-records (`-O decb` a Disk BASIC `.BIN` file,
-`-O flex` a FLEX command).
+`-O flex` a FLEX command, `-O os9` an OS-9 module; see [OS-9 modules]).
 
 # Command-line usage
 
@@ -163,22 +163,21 @@ plmc09 [options] file.plm
 | `-o FILE` | Write the assembly (as09 source of an object module) to *FILE*. The default is standard output. |
 | `-I DIR` | Also look for `$INCLUDE` files in *DIR*, after the including file's directory. May be given more than once; the directories are searched in order. See [INCLUDE]. |
 | `--vectors` | Also emit the 6809's whole vector table, `$FFF0`--`$FFFF`, with `RT_START` as the reset vector and the entries of any INTERRUPT procedures, for programs that run from ROM or straight from reset. Only for the main module; link with `-Sruntime/vectors.ld`. See [The vector table]. |
-| `--os9` | Generate a position-independent OS-9 program module, as lwasm source, instead of an object for ld09. See [OS-9 modules]. |
-| `--stack N` | With `--os9`: bytes of stack to reserve in the module's data area (default 256, at least 32). |
+| `--os9` | Generate position-independent code for an OS-9 program module, with the variables in the process's data area, for `ld09 -i` and `objcopy09 -O os9`. See [OS-9 modules]. |
 | `--memory N` | With `--os9`: bytes of the data area for the predeclared array `MEMORY` (default 0); see [MEMORY and STACKPTR]. |
-| `--name NAME` | With `--os9`: the module name (default: the PL/M program's name). |
 | `--tokens` | Print the token stream and stop. See [Inspecting the compiler's view]. |
 | `--ast` | Print the syntax tree and stop. |
 | `-h`, `--help` | Print a usage summary and exit. |
 | `--version` | Print `plmc09 (plm09) ` and the version, and exit. |
 
-The `--stack` and `--memory` sizes can be written as decimal (`8192`),
+The `--memory` size can be written as decimal (`8192`),
 `0x2000`, `$2000` (quote it for the shell) or PL/M style `2000H`, and must fit
-in 16 bits. `--vectors` can't be combined with `--os9`, and `--stack`,
-`--name` and `--memory` need `--os9`; violations are reported as errors.
-The load address is not a compiler option: ld09's `-T` gives it. The
-options `--org` and `--obj` of earlier versions are rejected with a
-message that says so.
+in 16 bits. `--vectors` can't be combined with `--os9`, and `--memory`
+needs `--os9`; violations are reported as errors.
+The load address is not a compiler option: ld09's `-T` gives it. Nor are
+an OS-9 module's name and stack size: `objcopy09 -O os9` sets them (`-n`,
+`-d`). The options `--org`, `--obj`, `--name` and `--stack` of earlier
+versions are rejected with a message that says so.
 
 **Exit status**
 
@@ -605,8 +604,9 @@ giving it storage of its own (PL/M-80 manual 6.2.8).
   variable.
 * **In `--os9` modules:** an alias stays in the data area (`,U`) or, if it
   is AT a DATA variable, in the module (`,PCR`). A variable AT a number is
-  used at that absolute address, which is fine for I/O registers but
-  leaves the program's own memory.
+  used at that absolute address, with extended addressing (DP is the data
+  area's page there), which is fine for I/O registers but leaves the
+  program's own memory.
 
 ## Procedures
 
@@ -677,7 +677,8 @@ interrupt procedure while it is running.
   * its variables take at most 32767 bytes.
 * **Stack use:** each activation needs its variables, its arguments and
   4 bytes, plus room for intermediate results. Deep recursion needs a big
-  enough stack; with `--os9`, raise `--stack` (default 256 bytes).
+  enough stack; with `--os9`, raise objcopy09's `-d` (plm09 uses 256
+  bytes).
 * **Pointers:** `.X` of a variable on the stack is its address in the
   current activation, valid until the procedure returns.
 
@@ -1316,8 +1317,8 @@ next multiple of 8 plus 1.
 | `plmc09: --vectors is only for the main module (the one with statements)` | `--vectors` for a module without statements |
 | `plmc09: --org is gone (0.7.0): ld09 places the program (ld09 -TADDR)` | `--org`: give the load address to ld09 instead |
 | `plmc09: --obj is gone (0.7.0): every module is an object for ld09` | `--obj`: leave it out |
-| `plmc09: --stack is only used with --os9`, `--name is only used with --os9` | option without `--os9` |
-| `plmc09: bad --stack size ...`, `bad --name ...` | stack below 32 bytes, or an invalid module name |
+| `plmc09: --name is gone (0.7.0): objcopy09 names the module (objcopy09 -O os9 -n NAME)` | `--name`: give the name to objcopy09 instead |
+| `plmc09: --stack is gone (0.7.0): objcopy09 sets the stack size (objcopy09 -O os9 -d N; plm09 uses -d 256)` | `--stack`: give the size to objcopy09 instead |
 
 # Hooks
 
@@ -1328,8 +1329,9 @@ A program is linked from these pieces, all in `runtime/`:
 | File | Source | Contents |
 |---|---|---|
 | `crtplm.o` | `crt0.s` | the start-up code, `RT_START`; linked first by ld09's `-Cplm` |
+| `crtplmos9.o` | `crt0os9.s` | the start-up code of OS-9 modules; linked first by `-Cplmos9` (see [OS-9 modules]) |
 | `libplm.a` | `mul16.s`, `div16.s`, `copy.s`, `time.s`, `parity.s` | the runtime routines, one module each, so ld09 links only those the program uses |
-| `TARGET/libhooks.a` | `TARGET/hooks.s` | the hooks for `sim`, `coco`, `flex`, `simon6809`, `kswichit` or `searle6809`; linked by `-lhooks` from the `-L` directory |
+| `TARGET/libhooks.a` | `TARGET/hooks.s` | the hooks for `sim`, `coco`, `os9`, `flex`, `simon6809`, `kswichit` or `searle6809`; linked by `-lhooks` from the `-L` directory |
 
 The compiled modules IMPORT what they use (`PLM_SETINT`, `RT_DIV16`, the
 EXTERNAL procedures), and ld09 resolves those names from the libraries.
@@ -1347,7 +1349,9 @@ objcopy09 -O decb prog.out PROG.BIN
 **Start-up.** `RT_START`, the program's entry point, saves the stack
 pointer it was entered with in `RT_ENTRYS`, sets S to `RT_STACKTOP`
 (unless that is 0), sets DP = 0, calls `PLM_MAIN` (the main module's
-statements), and then jumps to `PLM_EXIT` with B = 0.
+statements), and then jumps to `PLM_EXIT` with B = 0. OS-9 modules start
+with `crtplmos9.o` instead, which keeps OS-9's stack and DP, so their hooks
+define no `RT_STACKTOP` (see [OS-9 modules]).
 
 ## What a hooks file must define
 
@@ -1390,8 +1394,8 @@ hooks do this.
   data area, and hooks must themselves be position-independent (see
   [OS-9 modules]).
 * **Runtime routines:** hooks may call `RT_MUL16` and `RT_DIV16` after an
-  `IMPORT` of them; ld09 links them from `libplm.a`. (In `--os9` modules
-  the hooks are assembled after `plm_rt.asm`, which has them.)
+  `IMPORT` of them; ld09 links them from `libplm.a`, in `--os9` modules
+  too.
 
 Example: a two-argument hook `POKE(ADDR, VALUE)`:
 
@@ -1429,7 +1433,7 @@ the `sim`, `coco`, `os9` and `example` directories of `runtime/` compared:
 | `PLM_SETINT` | stores the vector at `$FFF8`/`$FFF6`/`$FFFC` | patches BASIC's RAM vector (`JMP` at `$010C`/`$010F`/`$0109`); `PLM_EXIT` restores it | (not used) | does nothing: use `--vectors` |
 | `RT_CYCLES100` (`TIME`) | 100 (no real timing) | 89 (0.895 MHz) | 179 (1.79 MHz CoCo 3) | 100 (1 MHz); edit a copy |
 | extra | | `CLS` clears the screen | | |
-| stack | `$FF00` | BASIC's | in the data area (`--stack`) | `$8000` |
+| stack | `$FF00` | BASIC's | in the data area (objcopy09's `-d`) | `$8000` |
 
 ## Writing hooks for a new machine
 
@@ -1454,8 +1458,9 @@ change, say, the FLEX hooks' `RT_CYCLES100`, assemble an edited copy of
 
 A program can be split into **modules** that are compiled and assembled
 separately, then linked: PL/M-80's way of building larger programs. Every
-module plmc09 compiles (except with `--os9`) is an object module, so a
-program of several modules is built like a program of one: compile and
+module plmc09 compiles is an object module, so a
+program of several modules is built like a program of one (except with
+`--os9`, where a program is a single module): compile and
 assemble each module, and give all the object files to ld09. Modules call
 each other's **PUBLIC** procedures through **EXTERNAL** declarations.
 
@@ -1564,17 +1569,33 @@ declarations: procedures, variables, literals.
 
 # OS-9 modules
 
-With `--os9`, plmc09 produces an **OS-9 program module** for Microware OS-9 and
-NitrOS-9, Level 1 or Level 2. Like every OS-9 command, the module can be
-loaded at any address and shared by several processes at once.
+With `--os9`, plmc09 produces the code of an **OS-9 program module** for
+Microware OS-9 and NitrOS-9, Level 1 or Level 2. Like every OS-9 command,
+the module can be loaded at any address and shared by several processes
+at once. It is assembled and linked with the same bcc09 tools as every
+other target:
 
 ```
-build/plmc09 --os9 -o sum.asm sum.plm
-lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
+build/plmc09 --os9 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -i -Lruntime -Lruntime/os9 -o sum.out -Cplmos9 sum.o -lhooks -lplm
+objcopy09 -O os9 -n sum -v 1 -d 256 sum.out sum
 ```
 
-`lwasm -f os9` writes the finished module, with its header parity and CRC.
-Copy it to the `CMDS` directory of an OS-9 disk (with toolshed:
+* **`ld09 -i`** links the data separately from the code, at 0: the
+  variables are offsets in the process's data area.
+* **`-Cplmos9`** links `runtime/crtplmos9.o`, the OS-9 start-up code, first,
+  and `-Lruntime/os9 -lhooks` the OS-9 hooks. `libplm.a`'s routines are
+  position-independent, so the same library serves OS-9 modules.
+* **`objcopy09 -O os9`** writes the finished module, with its header,
+  parity and CRC: `-n` gives the module's name (see [Module names]), `-v 1`
+  its revision, and `-d` the bytes of stack to add to the data area. plm09
+  uses `-d 256`; objcopy09's own default is 1024.
+
+An OS-9 program is a single PL/M module: plmc09 always makes it the main
+program, and the program's variables must be the only data linked in.
+
+Copy the module to the `CMDS` directory of an OS-9 disk (with toolshed:
 `os9 copy sum disk.dsk,CMDS/sum` and `os9 attr -e -pe disk.dsk,CMDS/sum`),
 then run it from the shell like any other command:
 
@@ -1587,55 +1608,70 @@ OS9: sum >/d0/result
 `sim6809 --os9 sum` runs the module without OS-9, by emulating the system
 calls the hooks use (see the sim6809 manual).
 
+Before version 0.7.0, `--os9` output was lwasm source, which INCLUDEd its
+own start-up code, runtime and hooks, and plmc09 had `--name` and `--stack`
+options; objcopy09's `-n` and `-d` take their place.
+
 ## What `--os9` changes {#os9-changes}
 
 **Position-independent code.** Calls are `LBSR` rather than `JSR`, and jumps
-are `LBRA` rather than `JMP`. Every other branch is already relative, so the
-module contains no absolute addresses.
+are `LBRA` rather than `JMP`. Every other branch is already relative, DATA
+and constant lists are reached `,PCR`, and the module contains no absolute
+addresses.
 
 **Data in the process's data area.** OS-9 gives each process its own data
 area and points U at it.
 
-* **Variables:** declared as `RMB` offsets inside the module (which lwasm
-  allocates in the data area, not the module), and every access is
-  U-relative, as in `STB V_I,U`. Because the module never writes to itself,
-  it is reentrant.
-* **Order in the source:** variables come first, so lwasm knows their
-  offsets and uses short indexed forms.
-* **Hooks and stack:** the hooks' own buffers and the stack reserve follow
-  the code.
+* **Variables:** each is an offset in the data area (`V_I EQU 0`), and
+  every access is U-relative, as in `STB V_I,U`. Because the module never
+  writes to itself, it is reentrant.
+* **One common block:** the variables and `MEMORY` (`--memory` bytes) are
+  all in the common block `RT_DATA`, which ld09 makes uninitialized space
+  in the data area (where storage reserved with `RMB` would be written
+  into the module as zeros). With `ld09 -i` it is at offset 0, at the
+  start of the data area.
+* **Order in the source:** the offsets come before the code, so as09 knows
+  them and uses the short indexed forms (5- and 8-bit offsets).
+* **Stack:** after the variables, in the `-d` bytes objcopy09 adds.
 
-**Startup.** `runtime/plm_crt0_os9.asm` keeps the stack, U and DP that OS-9
-set up, calls the program, and ends with `F$Exit`.
+**Startup.** `runtime/crt0os9.s` (built as `crtplmos9.o`) keeps the stack,
+U and DP that OS-9 set up. It checks that `RT_DATA` is at offset 0 of the
+data area, which it is unless another linked module has data of its own,
+and otherwise exits at once with status 255. Then it calls the program and
+ends with `F$Exit`.
+
+**Fixed addresses.** In an OS-9 process DP is the data area's page, not 0,
+so a variable `AT` a number is reached with extended addressing, forced
+with `>` (`LDB >M_X`), at that absolute address outside the data area.
 
 **Not available:** INTERRUPT procedures, `ENABLE` and `DISABLE` (OS-9 owns
 the interrupts; a user program must not mask them), and `--vectors`.
-Variables `AT` a number are used at that absolute address, outside the data
-area. REENTRANT procedures work, with their frames on the process's stack.
+REENTRANT procedures work, with their frames on the process's stack.
 
-**Module header.**
+**Module header,** as `objcopy09 -O os9` writes it:
 
 | Field | Value |
 |---|---|
 | type/language | `$11` (Prgrm+Objct) |
-| attributes/revision | `$81` (ReEnt, revision 1) |
-| edition | 1 |
-| data size | variables + hook buffers + `--memory` + `--stack` bytes |
-| name | the PL/M program name, or `--name` |
+| attributes/revision | `$81` (ReEnt, revision 1 from `-v 1`) |
+| data size | the variables and `MEMORY` (as ld09 rounds them) + the `-d` bytes |
+| name | objcopy09's `-n` |
 
-The beginning of the `SUM` example compiled with `--os9`:
+objcopy09 writes no edition byte after the module name, so `os9 ident`
+shows the first byte of the CRC as the "Edition" (lwasm's modules, before
+0.7.0, had edition 1).
+
+The `SUM` example compiled with `--os9`:
 
 ```
-        PRAGMA  6809
-        MOD     RT_EOM,RT_NAME,$11,$81,RT_START,RT_SIZE
+; generated by plmc09 from sum.plm (OS-9 module, for as09, ld09 -i and objcopy09 -O os9)
+        .TEXT
+        EXPORT  PLM_MAIN
 
-; variables (data area, U-relative)
-V_I     RMB     1
-V_TOTAL RMB     2
-
-RT_NAME FCS     /SUM/
-        FCB     1               ; edition
-        INCLUDE "plm_crt0_os9.asm"
+; variables: offsets in the data area (U-relative)
+V_I     EQU     0
+V_TOTAL EQU     1
+RT_MEMORY       EQU     3               ; MEMORY (--memory: 0 bytes)
 
 ; program SUM
 PLM_MAIN
@@ -1644,32 +1680,46 @@ PLM_MAIN
         CLRA
         STD     V_TOTAL,U
 ...
-RT_MEMORY RMB   0               ; MEMORY (--memory)
-RT_STACK RMB    256             ; stack space (--stack)
-RT_SIZE EQU     .               ; data area size
-        EMOD
-RT_EOM  EQU     *
+; 10: CALL PUTDEC(TOTAL);
+        LDD     V_TOTAL,U
+        PSHS    D
+        LBSR    PUTDEC
+        LEAS    2,S
+        RTS
+
+        .DATA
+RT_DATA COMM    3               ; the variables and MEMORY
+        .TEXT
+
+        IMPORT  PUTDEC
+        END
 ```
+
+In general the order is: the offsets of the variables (with `RT_MAINS`,
+`RT_CC` and `RT_RES` first when the program needs them), then those of
+aliases, then `RT_MEMORY`; the code, starting with `PLM_MAIN`, whose
+prologue copies the INITIAL templates in (see below); the procedures, DATA
+and the templates; the constant lists; the `EQU`s of aliases of DATA
+variables; and last the common block `RT_DATA`, the IMPORTs and `END`.
 
 ## Module names
 
 OS-9 finds a command by the **module name** inside the file, and expects it
-to match the file name in `CMDS`. By default plmc09 uses the PL/M program name.
+to match the file name in `CMDS`. objcopy09's `-n` gives it; nothing in the
+PL/M source does.
 
-* **Matching the file name:** use `--name` to give the module the name of the
-  file you'll install, for example `--name sum`.
+* **Matching the file name:** give the module the name of the file you'll
+  install, as in `-n sum` above.
 * **Avoiding clashes:** if a module with the same name is already in memory
-  (or in the boot file), OS-9 runs *that* module instead. A PL/M program
-  called `ECHO`, for instance, would run NitrOS-9's own `echo` command.
-  Choose a program name, or `--name`, that doesn't clash.
-
-Module names are 1 to 29 characters: a letter followed by letters, digits,
-`_`, `.` or `$`.
+  (or in the boot file), OS-9 runs *that* module instead. A module named
+  `echo`, for instance, would run NitrOS-9's own `echo` command. Choose a
+  name that doesn't clash (the test suite names its modules `t` followed by
+  the test's name).
 
 ## The OS-9 hooks
 
-`runtime/os9/plm_hooks.asm` provides `PUTCH`, `GETCH`, `PUTDEC` and `EXIT`.
-They use these system calls:
+`runtime/os9/hooks.s` (`libhooks.a`) provides `PUTCH`, `GETCH`, `PUTDEC`
+and `EXIT`. They use these system calls:
 
 | Hook | System call |
 |---|---|
@@ -1686,6 +1736,9 @@ They use these system calls:
   as its exit status, which the shell reports as `ERROR #nnn`.
 * **Redirection:** standard input and output can be redirected as usual, for
   example `sum <data >/d0/out`.
+* **Buffers** are on the stack, so the hooks have no data of their own.
+* **TIME:** `RT_CYCLES100` is 179, for NitrOS-9's 1.79 MHz CoCo 3; the
+  wait is a busy loop that doesn't give up the CPU.
 
 **INITIAL and DATA in modules.**
 
@@ -1704,11 +1757,17 @@ They use these system calls:
 **Rules for your own OS-9 hooks:**
 
 * **Calls and jumps:** use only relative ones (`BSR`/`LBSR`/`BRA`/`LBRA`, or
-  `JSR label,PCR`).
-* **Data:** put it in `RMB` storage and address it through U (`LEAX buf,U`).
+  `JSR label,PCR`), and reach constant data `,PCR`.
+* **Data:** keep none in the data area; put buffers on the stack. Data of
+  the hooks' own could move `RT_DATA` from the start of the data area, and
+  then `crtplmos9.o`'s check ends the program with status 255.
 * **Registers:** preserve U and S.
-* **System calls:** use `OS9 F$xxx`, which lwasm assembles as `SWI2` plus the
-  function code.
+* **System calls:** use `OS9 F$xxx`, which as09 assembles as `SWI2` plus
+  the function code. as09 symbols may contain `$` after the first
+  character, so names such as `F$Exit` and `I$Write` can be defined with
+  `EQU`.
+* **Runtime routines:** `LBSR RT_DIV16` (or `RT_MUL16`) after an `IMPORT`,
+  as `PUTDEC` does; ld09 links them from `libplm.a`.
 
 # Running on a Color Computer
 
@@ -1922,8 +1981,9 @@ bit/s, and a monitor in ROM from `$C000`.
 
 The `kswichit` test suite runs every `run` program with these hooks in
 `sim6809` with an ACIA at `$A000` (`--acia`) and working `SWI` (`--swi`).
-The kit's monitor is driven from its keypad, so `tests/kswichit/fakemon.asm`
-stands in for it: it sets up the stack and the RAM vectors as the real
+The kit's monitor is driven from its keypad, so `tests/kswichit/fakemon.s`
+(an as09 source, placed at `$C000` and its vectors at `$FFF6` by the ld09
+script `fakemon.ld`) stands in for it: it sets up the stack and the RAM vectors as the real
 ROM's reset does, runs the program at `$0200`, and on `SWI` checks that
 the vectors were put back and ends with B as the exit status. A test of
 its own checks IRQ and FIRQ procedures through the RAM vectors.
@@ -2137,7 +2197,8 @@ listing and simulator traces easy to follow.
   * In `--os9` modules, see [OS-9 modules].
 * **AT:** a variable declared `AT` gets no storage: its label is an `EQU`,
   `M_X EQU $FF00` for a fixed address or `V_X EQU V_BUFFER+1` for an alias.
-  `M_X` is used as a plain absolute operand even in `--os9` modules.
+  `M_X` is used as a plain absolute operand, and in `--os9` modules, where
+  DP isn't 0, as a forced extended one (`LDB >M_X`).
 * **Structures:**
   * A member reference whose subscripts are all constants is a fixed
     location, `V_X+offset` (structure subscript × structure size + member
@@ -2184,8 +2245,7 @@ listing and simulator traces easy to follow.
   `RT_COPY` (D bytes from X to Y; Y is saved around it if the program has
   REENTRANT procedures), and `TIME` calls `RT_TIME`. Like every runtime
   routine, `RT_COPY`, `RT_TIME` and `RT_PARITY` are linked only when a
-  module uses them (in `--os9` modules, assembled only when used:
-  `RT_NEED_COPY`, ...).
+  module uses them, in `--os9` modules too.
 * **Multiplication and division:** BYTE × BYTE uses the 6809's `MUL`. All
   other multiplications and all divisions call `RT_MUL16` or `RT_DIV16`
   (left operand in X, right in D).
@@ -2310,18 +2370,18 @@ each group of instructions.
 | Suite | What it checks |
 |---|---|
 | `lex`, `parse` | `--tokens` and `--ast` output for every number form, every keyword, precedence, dangling `ELSE` and nested procedures, against golden files |
-| `err` | 215 programs that must fail, each with the expected message and position |
+| `err` | 213 programs that must fail, each with the expected message and position |
 | `run` | complete programs compiled, assembled, linked and run in `sim6809`; output and exit status compared. They cover every operator and conversion rule, control flow including iterative DO (wrap-around, re-evaluated limit and step, conversions) and DO CASE, input, procedures (including nested calls), arrays (a sieve, a sort, edge cases), structures (the manual's AIRPLANE, PAYROLL, POINT and 100×100 examples, built-ins on every reference form, BASED structures, a linked list), BASED variables and the dot operator (the manual's examples, BASED arrays and parameters, constant lists), INITIAL and DATA (the manual's examples, `(*)`, strings in BYTE and ADDRESS arrays, pointer tables, DATA in a procedure), PLUS and MINUS (32- and 24-bit arithmetic, and under interrupts), the built-ins HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR (the manual's examples, constant and computed counts, a declared HIGH hiding the built-in), the flags (BCD arithmetic with DEC, SCL/SCR through the carry, CARRY/ZERO/SIGN/PARITY), MOVE, MEMORY, STACKPTR and TIME, device registers AT sim6809's I/O block in place of INPUT and OUTPUT, TIME's delay (measured with sim6809's cycle counter: within 0 to 5% over n × 100 cycles), and INPUT and OUTPUT as ordinary names, PUBLIC procedures (ordinary, REENTRANT and untyped, whose entries must assemble in every mode), labels and GOTO (out of loops, blocks and nested procedure calls; LABEL declarations, PUBLIC and EXTERNAL labels; 10000 jumps out of three calls to check the stack is reset), AT (aliases, INITIAL AT an alias: words partly replaced or split between variables, aliases of aliases, DATA; and variables at sim6809's I/O ports), REENTRANT procedures (the manual's SUM$ARRAY, indirect recursion, local arrays and structures, Ackermann), INTERRUPT procedures with ENABLE/DISABLE (IRQ and FIRQ from the simulator's timer interrupting arithmetic and a REENTRANT procedure the handler also uses, NMI with GOTO out), `HALT`, a program linked at another address (`LDARGS: -T2000`) and `--vectors`. Each test can give compiler options in a `/* PLMCARGS: ... */` first line and ld09 options in a `/* LDARGS: ... */` line among the first two; such tests run only in this suite. The example hooks must assemble and link with compiled code |
 | `obj` | programs of several modules (`tests/obj/*/`), each module compiled and assembled, all linked together by ld09 with the sim hooks, and run in `sim6809`: PUBLIC procedures with BYTE and ADDRESS arguments and results, a REENTRANT PUBLIC procedure recursing, calls back into the main module, a non-main module using hooks, runtime routines, INITIAL and DATA, a chain through three modules, and an exit status set in another module |
 | `fuzz` | random programs, whose arrays and structures are set up with `INITIAL`, with thousands of random expressions, array elements (with computed subscripts), element assignments, iterative DO loops over random bounds and steps, DO CASE, pointers (`.BA(k)` with reads and writes through BASED variables and BASED arrays), and members of an array of 5-byte structures, whose subscripts need a multiply; HIGH, LOW, DOUBLE, SHL, SHR, ROL and ROR with constant and computed counts; flag statements with random chains of `+ - PLUS MINUS SCL SCR DEC` and reads of `CARRY ZERO SIGN PARITY`, modelled in the order plmc09 evaluates them; half of them run inside a `REENTRANT` procedure, with the scalars on the stack. They are checked against an independent C model of the language rules; `make fuzz-test N=2000` runs more |
 | `coco`, `xroar` | the Color Computer hooks, in the simulator and on an emulated CoCo 2, including the shift and rotate built-ins, TIME (on XRoar, 40 × `TIME(250)` must take one second of field-sync interrupts) and INTERRUPT procedures (the RAM vectors, restored at exit; on XRoar, 60 field-sync IRQs) (the `xroar` suite is skipped if XRoar, the ROMs or toolshed aren't installed) |
-| `os9` | every `run` program plus 25 fuzz programs compiled with `--os9` and run by `sim6809 --os9` (programs that need compiler or linker options, such as fixed addresses, are only compiled and checked), each at two different module and data addresses with memory protection on. Also checks that the generated code has no absolute calls, jumps or variable references, and (with toolshed) that `os9 ident` accepts the module |
+| `os9` | every `run` program plus 25 fuzz programs compiled with `--os9` and run by `sim6809 --os9` (programs that need compiler or linker options, such as fixed addresses, are only compiled and checked), each at two different module and data addresses with memory protection on. Each module is linked with `ld09 -i -Cplmos9` and made by `objcopy09 -O os9`. Also checks that the generated code has no absolute calls (`JSR`) or jumps (`JMP`), no variable operand without `,U`, and no operand AT a fixed address with an index or without `>`, and (with toolshed) that `os9 ident` accepts the module |
 | `simon6809` | the `run` programs (except those needing compiler or linker options) on the Simon6809 board's real monitor ROM in `sim6809`, typed in as S-records and started with `G400`; outputs and exit statuses compared. Uses `$SIMON_ROM`; skipped without it. See [Simon6809] |
 | `searle6809` | the `run` programs (except those needing compiler or linker options) on Grant Searle's 6809 SBC in `sim6809`, under both its real ROMs (ASSIST09 `L`/`C`, and BASIC `EXEC`). Uses `$SEARLE_ROM` and `$SEARLE_BASIC`; skipped without them. See [Grant Searle's 6809 SBC] |
 | `kswichit` | the `run` programs (except those needing compiler or linker options) with the 6809 Microprocessor Kit's hooks, in `sim6809` with an ACIA and a stand-in monitor. See [Wichit Sirichote's 6809 Microprocessor Kit] |
 | `dragonflex` | the `run` programs (except those needing compiler or linker options, or input) as commands on real FLEX: Compusense FLEX for the Dragon 64, booted under XRoar, with each program's printer output compared. Uses `$FLEX_DISK`; skipped if it or XRoar is missing. See [FLEX] |
 | `flex` | every `run` program (except those needing compiler or linker options) plus 25 fuzz programs as FLEX commands (`objcopy09 -O flex`), run by `sim6809 --flex`, which emulates the FLEX DOS entry points and protects FLEX's memory |
-| `nitros9` | the `run` programs as modules on a NitrOS-9 Level 2 disk, booted on an emulated CoCo 3 under XRoar, with each program's output compared. Uses `$NITROS9_DISK` (a bootable NitrOS-9 Level 2 disk image) and `$COCO3_ROM`; skipped if they, XRoar or toolshed are missing |
+| `nitros9` | the `run` programs as modules on a NitrOS-9 Level 2 disk, booted on an emulated CoCo 3 under XRoar, with each program's output compared (each module named `t` and the test's name, with objcopy09's `-n`). Uses `$NITROS9_DISK` (a bootable NitrOS-9 Level 2 disk image) and `$COCO3_ROM`; skipped if they, XRoar or toolshed are missing |
 | `rt` | the runtime libraries, from assembly (as09, linked by ld09) with hand-checked results: the 16-bit multiply and divide on edge cases, `RT_COPY`, `RT_PARITY` and `RT_TIME` (its cycles, exactly), and `crtplm.o` with the sim hooks called through the EXTERNAL ABI |
 
 # Source code
@@ -2336,4 +2396,4 @@ each group of instructions.
 | `runtime/crt0.s`, `runtime/*.s` | start-up code and runtime routines for as09: `crtplm.o` and `libplm.a` (built by `make`) |
 | `runtime/*/hooks.s` | hooks for each target (`libhooks.a`, built by `make`), and the ACIA template in `runtime/example/` |
 | `runtime/vectors.ld` | ld09 script for `--vectors` programs |
-| `runtime/plm_crt0_os9.asm`, `plm_rt.asm`, `runtime/os9/plm_hooks.asm` | start-up code, runtime and hooks of OS-9 modules, for lwasm |
+| `runtime/crt0os9.s` | start-up code of OS-9 modules: `crtplmos9.o` (built by `make`), linked with `ld09 -Cplmos9` |

@@ -2,10 +2,10 @@
 
 `plmc09` compiles a small subset of PL/M-80 into 6809 assembly source for
 [bcc09](https://github.com/retrotinker/bcc09)'s assembler `as09`; its linker
-`ld09` links the program with plm09's runtime libraries (OS-9 modules are
-assembled by [lwasm](http://www.lwtools.ca/) instead). The output is not tied
-to any machine or address: all I/O goes through a small hooks library that
-you choose, or supply, when linking. The test
+`ld09` links the program with plm09's runtime libraries, and `objcopy09`
+writes it as S-records, a CoCo `.BIN`, a FLEX `.CMD` or an OS-9 module. The
+output is not tied to any machine or address: all I/O goes through a small
+hooks library that you choose, or supply, when linking. The test
 suite runs the compiled programs in
 [sim6809](https://github.com/retrotinker/sim6809), a headless 6809 simulator
 that was part of this repository until version 0.5.0.
@@ -16,11 +16,10 @@ Full manual: [docs/plmc09.pdf](docs/plmc09.pdf) (Markdown source next to it).
 
 Requires gcc, make, [bcc09](https://github.com/retrotinker/bcc09)'s `as09`
 and `ar09` (which build the runtime libraries; `AS09=...`, `AR09=...` name
-others) and lwtools. `make test` also needs bcc09's `ld09` and `objcopy09`,
-python3 and [sim6809](https://github.com/retrotinker/sim6809) (`sim6809`, and
-`srec2flex` for the dragonflex suite, on PATH, or `make test SIM6809=...
-LD09=...`), and its `xroar` suite uses XRoar with CoCo ROMs and toolshed's
-`decb` when they are installed.
+others). `make test` also needs bcc09's `ld09` and `objcopy09`, python3 and
+[sim6809](https://github.com/retrotinker/sim6809) (on PATH, or `make test
+SIM6809=... LD09=...`), and its `xroar` suite uses XRoar with CoCo ROMs and
+toolshed's `decb` when they are installed. lwtools isn't needed since 0.7.0.
 
 ```
 make            # build/plmc09 and the runtime libraries
@@ -50,7 +49,7 @@ place of `-Lruntime -Lruntime/sim`.
 release tag `v$(VERSION)` (the same files as the GitHub release archive the
 spec's `Source0` names; HEAD while the version isn't tagged yet, and never
 uncommitted changes), running the test suites
-that need only bcc09, lwasm, sim6809, python3 and groff (so the bcc09 and
+that need only bcc09, sim6809, python3 and groff (so the bcc09 and
 sim6809 RPMs must be installed, or given to `mock` with `--addrepo`); `make rpm` first removes the RPMs of earlier builds; `make srpm` makes just the source
 RPM (for `mock`). The RPM build applies a patch, made by
 `tools/rpmdocs.py`, that changes the documentation's runtime paths to the
@@ -109,9 +108,10 @@ For other machines, replace `-Lruntime/sim` with another target's directory
 and pick objcopy09's output format: `-O decb` (a CoCo `.BIN`), `-O flex` (a
 FLEX `.CMD`), `-O binary`, and others.
 
-Before 0.7.0 plmc09 wrote lwasm source for every target, with the options
-`--org` (now ld09's `-T`) and `--obj` (now every output is an object); it
-rejects them with a message saying so.
+Before 0.7.0 plmc09 wrote lwasm source, with the options `--org` (now
+ld09's `-T`), `--obj` (now every output is an object), and for OS-9
+modules `--name` and `--stack` (now objcopy09's `-n` and `-d`); it rejects
+them with a message saying so.
 
 ### plmc09 options
 
@@ -120,9 +120,7 @@ rejects them with a message saying so.
 | `-o FILE` | output file, for as09 (default: stdout) |
 | `-I DIR` | also look for `$INCLUDE` files in DIR (after the including file's directory) |
 | `--vectors` | also emit the vector table at `$FFF0`: the reset vector (`RT_START`) and the vectors of INTERRUPT procedures; link with `-Sruntime/vectors.ld`, which places it and writes S-records |
-| `--os9` | generate a position-independent OS-9 program module, for lwasm |
-| `--stack N` | with `--os9`: stack bytes in the data area (default 256) |
-| `--name NAME` | with `--os9`: module name (default: the program's name) |
+| `--os9` | generate a position-independent OS-9 program module (see [OS-9](#os-9)) |
 | `--memory N` | with `--os9`: bytes of the data area for `MEMORY` (default 0) |
 | `--tokens` | print the tokens and stop |
 | `--ast` | print the syntax tree and stop |
@@ -346,27 +344,34 @@ LOADM"HELLO":EXEC
 - **Low memory:** a program linked at `$0E00` (`-T0E00`) sits where Disk BASIC's default graphics pages start (the BASIC program starts at `$2600`), so it must not use PMODE graphics, and its code and variables must end below `$2600`.
 
 **Testing**
-- `make coco-test` runs the CoCo hooks in `sim6809` with a stand-in for the ROM (`tests/coco/fakerom.asm`). The stand-in also checks that the program returns to BASIC with the stack intact. One test (`tests/coco/obj`) is a program of two modules linked at `$0E00`; `make xroar-test` also runs it on the emulated CoCo, as a `.BIN` written by `objcopy09 -O decb`.
+- `make coco-test` runs the CoCo hooks in `sim6809` with a stand-in for the ROM (`tests/coco/fakerom.s`). The stand-in also checks that the program returns to BASIC with the stack intact. One test (`tests/coco/obj`) is a program of two modules linked at `$0E00`; `make xroar-test` also runs it on the emulated CoCo, as a `.BIN` written by `objcopy09 -O decb`.
 - `make xroar-test` runs the same programs on an emulated CoCo 2 with Disk Extended Color BASIC 1.1. It writes each program to a disk image with toolshed's `decb`, has XRoar type `LOADM"T":EXEC`, and compares the text screen with `tests/coco/*.screen`. It is skipped when XRoar, `decb` or the ROMs are missing.
 
 ## OS-9
 
 ```
-build/plmc09 --os9 --name sum -o sum.asm sum.plm
-lwasm -9 -f os9 -I runtime -I runtime/os9 -o sum sum.asm
+build/plmc09 --os9 -o sum.s sum.plm
+as09 -o sum.o sum.s
+ld09 -i -Lruntime -Lruntime/os9 -o sum.out -Cplmos9 sum.o -lhooks -lplm
+objcopy09 -O os9 -n sum -v 1 -d 256 sum.out sum
 ```
 
 * **Running it:** copy `sum` to `CMDS` on an OS-9 disk (with toolshed:
   `os9 copy sum disk.dsk,CMDS/sum` and `os9 attr -e -pe disk.dsk,CMDS/sum`)
   and run it from the shell. `sim6809 --os9 sum` runs it without OS-9.
-* **lwasm, still:** OS-9 modules are the one output still written for lwasm,
-  with the runtime and the `runtime/os9` hooks assembled into the module.
+* **Linking:** `ld09 -i` links the data at 0, so it is reached through U;
+  `-Cplmos9` links the OS-9 start-up code (`crtplmos9.o`) first.
+  `objcopy09 -O os9` writes the module: the header (revision 1 with `-v 1`),
+  the code, the name (`-n`) and the CRC. The data area holds the variables,
+  `MEMORY` (`--memory`) and `-d` bytes of stack (256 here; objcopy09's own
+  default is 1024).
 * **What `--os9` produces:**
   * The module is position-independent (`LBSR`/`LBRA` instead of
     `JSR`/`JMP`) and reentrant.
-  * All variables live in the process's data area and are addressed through
-    U.
-  * The hooks use `I$Write`, `I$Read` and `F$Exit`.
+  * All variables live in the process's data area, at fixed offsets from
+    U, in one common block (`RT_DATA`), which takes no room in the module.
+  * The hooks use `I$Write`, `I$Read` and `F$Exit`, with their buffers on the
+    stack.
 * **Choosing the module name:** give it the name of the file it will be
   installed as. If it matches a command already in memory (for example
   `echo`), OS-9 runs that command instead.
