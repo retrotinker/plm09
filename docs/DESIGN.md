@@ -34,7 +34,7 @@ The repository is `/home/linville/claude/plm09/`, a git repo with one commit per
 
 ## Layout
 ```
-Makefile  README.md  CLAUDE.md  TODO (plans)  LICENSE (MIT)  plm09.spec (Fedora RPM)  .gitignore
+Makefile  README.md  CLAUDE.md  TODO (plans)  LICENSE (MIT)  plm09.spec (Fedora RPM)  plm09.rpmlintrc  .gitignore
 src/      main.c util.[ch] lexer.[ch] ast.[ch] parser.[ch] symtab.[ch] sema.[ch] codegen.[ch]
 runtime/  crt0.s (-> crtplm.o)  mul16.s div16.s copy.s time.s parity.s (-> libplm.a)
           sim/ coco/ flex/ simon6809/ kswichit/ searle6809/  hooks.s (-> libhooks.a, chosen with -L)
