@@ -10,7 +10,13 @@ suite runs the compiled programs in
 [sim6809](https://github.com/retrotinker/sim6809), a headless 6809 simulator
 that was part of this repository until version 0.5.0.
 
+<!-- installed-paths
+Full manual: `/usr/share/doc/plm09-doc/plmc09.pdf`, in the plm09-doc package.
+-->
+<!-- source-paths -->
 Full manual: [docs/plmc09.pdf](docs/plmc09.pdf) (Markdown source next to it).
+The Fedora RPM puts it in the noarch subpackage plm09-doc.
+<!-- /source-paths -->
 
 ## Building
 

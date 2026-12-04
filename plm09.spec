@@ -1,14 +1,14 @@
 Name:           plm09
 Version:        0.7.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        PL/M-80 compiler for the Motorola 6809
 
 License:        MIT
 URL:            https://github.com/retrotinker/plm09
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 # made by make rpm with tools/rpmdocs.py: the documentation's runtime paths
-# (-I runtime ...) changed to %%{_datadir}/plm09/runtime, where this package
-# installs the runtime
+# (-Lruntime ...) changed to %%{_datadir}/plm09/runtime, where this package
+# installs the runtime, and the PDF manual's to plm09-doc's directory
 Patch0:         %{name}-%{version}-datadir.patch
 
 BuildRequires:  gcc
@@ -48,6 +48,7 @@ Requires:       bcc09
 # runs programs built with the runtime/sim hooks (it was part of this
 # package before 0.5.0)
 Recommends:     sim6809
+Recommends:     %{name}-doc = %{version}-%{release}
 
 %description
 plm09 is a compiler for PL/M-80, plmc09, that emits Motorola 6809 assembly
@@ -56,7 +57,18 @@ libraries and hooks for several targets (the sim6809 simulator, the Tandy
 Color Computer, OS-9 and NitrOS-9, FLEX 9 and small 6809 boards).
 
 The sim6809 simulator and srec2flex, formerly part of plm09, are now the
-separate sim6809 package.
+separate sim6809 package.  The PDF manual is in plm09-doc.
+
+%package doc
+Summary:        The plmc09 manual, for the PL/M-80 compiler for the Motorola 6809
+BuildArch:      noarch
+
+%description doc
+The plmc09 manual (PDF): building and installing plm09, the PL/M-80 it
+compiles and its semantics, the diagnostics, the hooks and each target
+(the sim6809 simulator, the Tandy Color Computer, OS-9 and NitrOS-9, FLEX
+9 and small 6809 boards), modules and linking with bcc09's ld09, the
+generated code, and the tests.
 
 %prep
 %autosetup -p1
@@ -78,12 +90,20 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 
 %files
 %license LICENSE
-%doc README.md docs/plmc09.pdf contrib
+%doc README.md contrib
 %{_bindir}/plmc09
 %{_mandir}/man1/plmc09.1*
 %{_datadir}/%{name}/
 
+%files doc
+%license LICENSE
+%doc docs/plmc09.pdf
+
 %changelog
+* Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-2
+- The PDF manual is in the new noarch subpackage plm09-doc, which plm09
+  Recommends
+
 * Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-1
 - plmc09's output is now for bcc09's as09 and ld09, for every target
   including OS-9 modules, linked with the new runtime libraries

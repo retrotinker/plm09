@@ -29,8 +29,10 @@ import sys
 MD_BLOCK = re.compile(
     r"<!-- installed-paths\n(.*?)-->\n<!-- source-paths -->\n.*?<!-- /source-paths -->\n",
     re.S)
+# (each commented line is matched up to its newline only: with re.S a ".*"
+# there would run on into the next block)
 ROFF_BLOCK = re.compile(
-    r'^\.\\" installed-paths\n((?:\.\\" .*\n)*?)\.\\" source-paths\n.*?^\.\\" /source-paths\n',
+    r'^\.\\" installed-paths\n((?:\.\\" [^\n]*\n)*?)\.\\" source-paths\n.*?^\.\\" /source-paths\n',
     re.S | re.M)
 # "runtime/..." not inside another path or word, "-I runtime" alone, and
 # ld09's options with the directory attached: -Lruntime, -Lruntime/coco,
