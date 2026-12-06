@@ -1,6 +1,4 @@
-- fork this project to create a plm01 project
-  - use the mc6801-tools for assembler, linker, etc
-  - drop 6809-based target like coco, os9, simon6809, searle6809, and kswitchit
-  - add mc10 target
-  - add Psion organizer target
-  - add Epson HX-20 target
+- done: fork this project to create a plm01 project (the MC6801/6303
+  compiler, with mc6801-tools; MC-10/Alice, Psion Organiser II XP and
+  Epson HX-20 targets): https://github.com/retrotinker/plm01, whose TODO
+  tracks what is left there
