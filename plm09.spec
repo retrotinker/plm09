@@ -1,6 +1,6 @@
 Name:           plm09
 Version:        0.7.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        PL/M-80 compiler for the Motorola 6809
 
 License:        MIT
@@ -37,15 +37,16 @@ BuildRequires:  texlive-url
 BuildRequires:  texlive-xcolor
 BuildRequires:  texlive-xurl
 # as09 and ar09, for the runtime libraries; ld09 and objcopy09 for %%check
-# (1.0.1: as09 reports an unknown operation, objcopy09 writes OS-9 editions)
-BuildRequires:  bcc09 >= 1.0.1
+# (mc6809-tools 1.0.0, the programs of bcc09 1.0.1: as09 reports an unknown
+# operation, objcopy09 writes OS-9 editions)
+BuildRequires:  mc6809-tools >= 1.0.0
 # for %%check
 BuildRequires:  sim6809 >= 1.1.0
 BuildRequires:  python3
 BuildRequires:  groff-base
-# plmc09's output is assembled and linked with bcc09's as09 and ld09, and
-# written as S-records, CoCo, FLEX or OS-9 files by its objcopy09
-Requires:       bcc09 >= 1.0.1
+# plmc09's output is assembled and linked with mc6809-tools' as09 and ld09,
+# and written as S-records, CoCo, FLEX or OS-9 files by its objcopy09
+Requires:       mc6809-tools >= 1.0.0
 # runs programs built with the runtime/sim hooks (it was part of this
 # package before 0.5.0)
 Recommends:     sim6809
@@ -53,9 +54,9 @@ Recommends:     %{name}-doc = %{version}-%{release}
 
 %description
 plm09 is a compiler for PL/M-80, plmc09, that emits Motorola 6809 assembly
-language for bcc09's as09 and ld09, together with the startup code, runtime
-libraries and hooks for several targets (the sim6809 simulator, the Tandy
-Color Computer, OS-9 and NitrOS-9, FLEX 9 and small 6809 boards).
+language for mc6809-tools' as09 and ld09, together with the startup code,
+runtime libraries and hooks for several targets (the sim6809 simulator, the
+Tandy Color Computer, OS-9 and NitrOS-9, FLEX 9 and small 6809 boards).
 
 The sim6809 simulator and srec2flex, formerly part of plm09, are now the
 separate sim6809 package.  The PDF manual is in plm09-doc.
@@ -86,7 +87,7 @@ make -B docs
 %make_install PREFIX=%{_prefix} BINDIR=%{_bindir} MANDIR=%{_mandir} DATADIR=%{_datadir} WERROR=
 
 %check
-# the suites that need nothing beyond bcc09, sim6809, python3 and groff
+# the suites that need nothing beyond mc6809-tools, sim6809, python3 and groff
 make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuzz-test
 
 %files
@@ -101,6 +102,11 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 %doc docs/plmc09.pdf
 
 %changelog
+* Mon Dec 07 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-4
+- Requires and BuildRequires mc6809-tools >= 1.0.0 instead of bcc09: the
+  assembler, librarian, linker and objcopy09 are a project of their own
+  since bcc09 2.0.0 (the same programs as bcc09 1.0.1's)
+
 * Fri Dec 04 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-3
 - Requires and BuildRequires bcc09 >= 1.0.1: its as09 reports an
   unknown operation instead of taking it for a label, and its objcopy09

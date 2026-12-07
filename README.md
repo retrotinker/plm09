@@ -1,7 +1,7 @@
 # plm09: a minimal PL/M compiler for the 6809
 
 `plmc09` compiles a small subset of PL/M-80 into 6809 assembly source for
-[bcc09](https://github.com/retrotinker/bcc09)'s assembler `as09`; its linker
+[mc6809-tools](https://github.com/retrotinker/mc6809-tools)' assembler `as09`; its linker
 `ld09` links the program with plm09's runtime libraries, and `objcopy09`
 writes it as S-records, a CoCo `.BIN`, a FLEX `.CMD` or an OS-9 module. The
 output is not tied to any machine or address: all I/O goes through a small
@@ -20,9 +20,10 @@ The Fedora RPM puts it in the noarch subpackage plm09-doc.
 
 ## Building
 
-Requires gcc, make, [bcc09](https://github.com/retrotinker/bcc09) 1.0.1's `as09`
-and `ar09` (which build the runtime libraries; `AS09=...`, `AR09=...` name
-others). `make test` also needs bcc09's `ld09` and `objcopy09`, python3 and
+Requires gcc, make, [mc6809-tools](https://github.com/retrotinker/mc6809-tools)
+1.0.0's `as09` and `ar09` (which build the runtime libraries; `AS09=...`,
+`AR09=...` name others; the same programs were part of bcc09 1.0.1).
+`make test` also needs mc6809-tools' `ld09` and `objcopy09`, python3 and
 [sim6809](https://github.com/retrotinker/sim6809) (on PATH, or `make test
 SIM6809=... LD09=...`), and its `xroar` suite uses XRoar with CoCo ROMs and
 toolshed's `decb` when they are installed. lwtools isn't needed since 0.7.0.
@@ -55,8 +56,8 @@ place of `-Lruntime -Lruntime/sim`.
 release tag `v$(VERSION)` (the same files as the GitHub release archive the
 spec's `Source0` names; HEAD while the version isn't tagged yet, and never
 uncommitted changes), running the test suites
-that need only bcc09, sim6809, python3 and groff (so the bcc09 and
-sim6809 RPMs must be installed, or given to `mock` with `--addrepo`); `make rpm` first removes the RPMs of earlier builds; `make srpm` makes just the source
+that need only mc6809-tools, sim6809, python3 and groff (so the
+mc6809-tools and sim6809 RPMs must be installed, or given to `mock` with `--addrepo`); `make rpm` first removes the RPMs of earlier builds; `make srpm` makes just the source
 RPM (for `mock`). The RPM build applies a patch, made by
 `tools/rpmdocs.py`, that changes the documentation's runtime paths to the
 installed directory, `%{_datadir}/plm09/runtime`, and rebuilds the PDFs. Then:

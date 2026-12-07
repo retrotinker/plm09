@@ -6,7 +6,7 @@ plan; sections now describe what was implemented, and
 the plan. The user manual is `plmc09.md` (PDF alongside); the simulator's is in the sim6809 project.
 
 ## Context
-`plmc09` is a Linux compiler, written in C11, for a "tiny core" subset of PL/M-80. It produces 6809 assembly for bcc09's as09, linked by ld09 with plm09's runtime libraries (0.7.0 on; before, lwasm). Everything machine-specific lives in a hooks library chosen at link time (`-Lruntime/TARGET -lhooks`). Hooks are provided for the simulator, the Tandy Color Computer under Color BASIC, OS-9/NitrOS-9, FLEX 9, and an MC6850 ACIA board (template). With `--os9` the compiler emits position-independent, reentrant OS-9 program modules.
+`plmc09` is a Linux compiler, written in C11, for a "tiny core" subset of PL/M-80. It produces 6809 assembly for mc6809-tools' as09 (bcc09's until its 2.0.0), linked by ld09 with plm09's runtime libraries (0.7.0 on; before, lwasm). Everything machine-specific lives in a hooks library chosen at link time (`-Lruntime/TARGET -lhooks`). Hooks are provided for the simulator, the Tandy Color Computer under Color BASIC, OS-9/NitrOS-9, FLEX 9, and an MC6850 ACIA board (template). With `--os9` the compiler emits position-independent, reentrant OS-9 program modules.
 
 Testing is automated with `sim6809`, a headless 6809 simulator kept in the same repo. The CoCo hooks are also tested automatically on an emulated CoCo 2 under XRoar (the `xroar` suite).
 
@@ -76,7 +76,7 @@ docs/     DESIGN.md  plmc09.md/.pdf  tex/footnotehyper.sty
 | `docs` | build `docs/*.pdf` from the Markdown (pandoc + xelatex) |
 | `clean` | remove `build/` and the runtime libraries' objects |
 
-**CI.** `.github/workflows/ci.yml`: `make test` with gcc and clang in a `fedora:44` container, against sim6809 and bcc09's as09, ar09, ld09 and objcopy09 built from their masters; xroar, nitros9, dragonflex, simon6809 and searle6809 skip there.
+**CI.** `.github/workflows/ci.yml`: `make test` with gcc and clang in a `fedora:44` container, against sim6809 and mc6809-tools' as09, ar09, ld09 and objcopy09 built from their masters; xroar, nitros9, dragonflex, simon6809 and searle6809 skip there.
 
 **Test pipeline** (the `run` suite)
 ```
@@ -407,7 +407,7 @@ It is linked by `ld09 -i -Lruntime -Lruntime/os9 -Cplmos9 prog.o -lhooks -lplm` 
 
 ## Runtime libraries (as09/ld09)
 
-plm09 moved from lwtools to bcc09's tools (https://github.com/retrotinker/bcc09): `as09`, `ar09`, `ld09` and `objcopy09`. Done: codegen changes that don't depend on the assembler (AT aliases after their targets, INITIAL AT an alias written in place); the runtime and hooks as ld09 libraries; the as09 emitter for every target but OS-9 (it removed `--org` and `--obj`, every target switching at once since the output doesn't depend on the target); OS-9 modules (`--name` and `--stack` removed; see [OS-9 modules](#os-9-modules)); and the test fixtures, whose stand-in ROMs place parts at fixed addresses with small ld09 scripts (`OUTPUT_FORMAT(srec)`) instead of `ORG`. All of it in 0.7.0: lwtools and srec2flex are no longer used.
+plm09 moved from lwtools to bcc09's tools (https://github.com/retrotinker/bcc09): `as09`, `ar09`, `ld09` and `objcopy09`, a project of their own since bcc09 2.0.0 (https://github.com/retrotinker/mc6809-tools). Done: codegen changes that don't depend on the assembler (AT aliases after their targets, INITIAL AT an alias written in place); the runtime and hooks as ld09 libraries; the as09 emitter for every target but OS-9 (it removed `--org` and `--obj`, every target switching at once since the output doesn't depend on the target); OS-9 modules (`--name` and `--stack` removed; see [OS-9 modules](#os-9-modules)); and the test fixtures, whose stand-in ROMs place parts at fixed addresses with small ld09 scripts (`OUTPUT_FORMAT(srec)`) instead of `ORG`. All of it in 0.7.0: lwtools and srec2flex are no longer used.
 
 **The libraries** are built in place by `make` (`make runtime`), so `-L runtime -L runtime/TARGET` finds them in the source tree as in the installed one:
 - `crtplm.o` from `crt0.s`: the start-up code, linked first by `ld09 -Cplm`. It is the only `ENTRY` (`RT_START`); `RT_ENTRYS` is in the BSS.

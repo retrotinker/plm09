@@ -16,7 +16,8 @@ colorlinks: true
 `plmc09` compiles programs written in a small subset of PL/M-80, Intel's systems
 programming language of the late 1970s, into assembly source for the Motorola
 6809. Its output is an object module in the source form of **as09**, the
-assembler of the [bcc09](https://github.com/retrotinker/bcc09) tools. Each
+assembler of the [mc6809-tools](https://github.com/retrotinker/mc6809-tools)
+(which were part of bcc09 until its 2.0.0). Each
 module is assembled by as09 into an object file, **ld09** links the object
 files with plm09's start-up code, runtime library and hooks into a program
 at the address you choose, and **objcopy09** writes whatever binary format
@@ -78,10 +79,10 @@ make test       # runs every test suite
 make install    # copies plmc09 to BINDIR
 ```
 
-Programs are assembled and linked with bcc09's `as09`, `ld09` and
-`objcopy09` (and `ar09`, which `make` uses to build the runtime
-libraries), from [bcc09](https://github.com/retrotinker/bcc09) 1.0.1 or
-later, for every target, OS-9 modules included. The tests, and the examples in this manual,
+Programs are assembled and linked with `as09`, `ld09` and `objcopy09`
+(and `ar09`, which `make` uses to build the runtime libraries), from
+[mc6809-tools](https://github.com/retrotinker/mc6809-tools) 1.0.0 or later
+(or bcc09 1.0.1, which had the same programs), for every target, OS-9 modules included. The tests, and the examples in this manual,
 run programs in `sim6809`, from the separate
 [sim6809](https://github.com/retrotinker/sim6809) project (it was part of
 plm09 until version 0.5.0); `make test` finds it on PATH, or takes
@@ -1574,7 +1575,7 @@ declarations: procedures, variables, literals.
 With `--os9`, plmc09 produces the code of an **OS-9 program module** for
 Microware OS-9 and NitrOS-9, Level 1 or Level 2. Like every OS-9 command,
 the module can be loaded at any address and shared by several processes
-at once. It is assembled and linked with the same bcc09 tools as every
+at once. It is assembled and linked with the same mc6809-tools as every
 other target:
 
 ```
@@ -1659,8 +1660,8 @@ REENTRANT procedures work, with their frames on the process's stack.
 | data size | the variables and `MEMORY` (as ld09 rounds them) + the `-d` bytes |
 | name | objcopy09's `-n` |
 
-objcopy09 (bcc09 1.0.1 or later) writes edition 1 after the module name,
-as lwasm's modules had; its `-e` sets another.
+objcopy09 (mc6809-tools 1.0.0, or bcc09 1.0.1) writes edition 1 after the
+module name, as lwasm's modules had; its `-e` sets another.
 
 The `SUM` example compiled with `--os9`:
 

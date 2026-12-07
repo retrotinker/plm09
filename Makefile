@@ -16,7 +16,8 @@ PLMC := $(BUILD)/plmc09
 # the tests run programs in sim6809 (https://github.com/retrotinker/sim6809)
 SIM6809   ?= sim6809
 # the runtime libraries are built, and programs assembled and linked, with
-# bcc09's tools (https://github.com/retrotinker/bcc09)
+# mc6809-tools (https://github.com/retrotinker/mc6809-tools; part of bcc09
+# until its 2.0.0)
 AS09      ?= as09
 AR09      ?= ar09
 LD09      ?= ld09

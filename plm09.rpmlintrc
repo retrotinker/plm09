@@ -1,6 +1,6 @@
-# plm09's runtime libraries and start-up files are 6809 code for bcc09's
-# ld09 (a.out, not ELF), installed with the runtime sources where the
-# documentation points ld09's -L, not libraries for the host
+# plm09's runtime libraries and start-up files are 6809 code for
+# mc6809-tools' ld09 (a.out, not ELF), installed with the runtime sources
+# where the documentation points ld09's -L, not libraries for the host
 addFilter(r"readelf-failed /usr/share/plm09/")
 addFilter(r"devel-file-in-non-devel-package /usr/share/plm09/")
 # (6809 archives, the same whatever the host: rpmlint takes any .a for the
