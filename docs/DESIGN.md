@@ -465,7 +465,7 @@ All five provide `PUTCH`, `PUTDEC`, `GETCH` and `EXIT`.
   - tests only check that it assembles and links
 
 ## Simulator
-The programs run in sim6809 (srec2flex, from the same project, is no longer used). Both were in `sim/` and `tools/` here until 0.5.0; since then they are the separate project https://github.com/retrotinker/sim6809 (moved with their history, manual, man pages and self-tests). The Makefile exports `SIM6809`, `AS09`, `LD09` and `OBJCOPY09` (default: from PATH) to `tests/run_tests.sh`, which stops with status 2 if sim6809 or a bcc09 tool is missing. plm09 relies on its MMIO block at $FF00 (the `runtime/sim` hooks and the `rt` tests), the exit statuses (124 instruction limit, 125 illegal opcode), `--os9`, `--flex` and the board devices (`--acia`, `--ft245`, `--swi`, `--rom`, `--reset`, `--stop-at-end`, Intel HEX).
+The programs run in sim6809 (srec2flex, from the same project, is no longer used). Both were in `sim/` and `tools/` here until 0.5.0; since then they are a separate project, https://github.com/retrotinker/sim6809 (moved with their history, manual, man pages and self-tests), and since mc6809-tools 2.0.0 part of mc6809-tools (https://github.com/retrotinker/mc6809-tools). The Makefile exports `SIM6809`, `AS09`, `LD09` and `OBJCOPY09` (default: from PATH) to `tests/run_tests.sh`, which stops with status 2 if sim6809 or a bcc09 tool is missing. plm09 relies on its MMIO block at $FF00 (the `runtime/sim` hooks and the `rt` tests), the exit statuses (124 instruction limit, 125 illegal opcode), `--os9`, `--flex` and the board devices (`--acia`, `--ft245`, `--swi`, `--rom`, `--reset`, `--stop-at-end`, Intel HEX).
 
 ## Test suites
 | Suite | Contents |

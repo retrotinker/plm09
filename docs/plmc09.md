@@ -30,7 +30,7 @@ with a library directory (`-L`). Eight sets of hooks come with plmc09:
 
 | Hooks | Target |
 |---|---|
-| `runtime/sim/` | [sim6809](https://github.com/retrotinker/sim6809), the headless simulator used by the test suite |
+| `runtime/sim/` | sim6809, mc6809-tools' headless simulator, used by the test suite |
 | `runtime/coco/` | the Tandy Color Computer 1, 2 and 3 under Color BASIC |
 | `runtime/os9/` | OS-9 and NitrOS-9 (Level 1 and 2), for modules built with `--os9` and made by `objcopy09 -O os9` |
 | `runtime/flex/` | the FLEX 9 disk operating system, for `.CMD` commands made by `objcopy09 -O flex` |
@@ -83,10 +83,10 @@ Programs are assembled and linked with `as09`, `ld09` and `objcopy09`
 (and `ar09`, which `make` uses to build the runtime libraries), from
 [mc6809-tools](https://github.com/retrotinker/mc6809-tools) 1.0.0 or later
 (or bcc09 1.0.1, which had the same programs), for every target, OS-9 modules included. The tests, and the examples in this manual,
-run programs in `sim6809`, from the separate
-[sim6809](https://github.com/retrotinker/sim6809) project (it was part of
-plm09 until version 0.5.0); `make test` finds it on PATH, or takes
-`SIM6809=`.
+run programs in `sim6809`, part of
+[mc6809-tools](https://github.com/retrotinker/mc6809-tools) (it was part of
+plm09 until version 0.5.0, then a project of its own); `make test` finds it
+on PATH, or takes `SIM6809=`.
 
 `BINDIR` defaults to `$(PREFIX)/bin`, and `PREFIX` to `/usr/local`; for
 example `make install BINDIR=~/bin`. `DESTDIR` is put in front for staged

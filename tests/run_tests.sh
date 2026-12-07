@@ -16,7 +16,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=$ROOT/build
 PLMC=$BUILD/plmc09
-SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found (https://github.com/retrotinker/sim6809)" >&2; exit 2; }
+SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found (mc6809-tools: https://github.com/retrotinker/mc6809-tools)" >&2; exit 2; }
 OUT=$BUILD/tests
 # bcc09's assembler and linker (https://github.com/retrotinker/bcc09), and
 # the runtime libraries they build (make runtime)

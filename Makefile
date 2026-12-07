@@ -13,7 +13,8 @@ PLMC_OBJS := $(PLMC_SRCS:src/%.c=$(BUILD)/src/%.o)
 
 PLMC := $(BUILD)/plmc09
 
-# the tests run programs in sim6809 (https://github.com/retrotinker/sim6809)
+# the tests run programs in sim6809 (mc6809-tools',
+# https://github.com/retrotinker/mc6809-tools)
 SIM6809   ?= sim6809
 # the runtime libraries are built, and programs assembled and linked, with
 # mc6809-tools (https://github.com/retrotinker/mc6809-tools; part of bcc09

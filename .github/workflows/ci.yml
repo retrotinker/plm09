@@ -19,19 +19,10 @@ jobs:
       - name: Install the build and test tools
         run: dnf install -y make ${{ matrix.cc }} python3 groff-base diffutils
       - uses: actions/checkout@v7
-      # the tests run programs in sim6809: its
-      # current master, so a simulator change that breaks plm09 shows here
-      - uses: actions/checkout@v7
-        with:
-          repository: retrotinker/sim6809
-          path: sim6809
-      - name: Build sim6809
-        run: |
-          make -C sim6809 CC=${{ matrix.cc }}
-          echo "$GITHUB_WORKSPACE/sim6809/build" >> "$GITHUB_PATH"
-      # the runtime libraries are built, and programs assembled and linked,
-      # with mc6809-tools' as09, ar09, ld09 and objcopy09: its current master
-      # too (they were bcc09's until its 2.0.0)
+      # the runtime libraries are built, and programs assembled, linked and
+      # run, with mc6809-tools' as09, ar09, ld09, objcopy09 and sim6809: its
+      # current master, so a change there that breaks plm09 shows here (and
+      # mc6809-tools' CI runs plm09's tests too)
       - uses: actions/checkout@v7
         with:
           repository: retrotinker/mc6809-tools
@@ -39,7 +30,9 @@ jobs:
       - name: Build mc6809-tools
         run: |
           make -C mc6809-tools CC=${{ matrix.cc }}
-          for d in as ar ld; do echo "$GITHUB_WORKSPACE/mc6809-tools/$d" >> "$GITHUB_PATH"; done
+          for d in as ar ld sim6809/build; do
+            echo "$GITHUB_WORKSPACE/mc6809-tools/$d" >> "$GITHUB_PATH"
+          done
       # the suites that need XRoar, ROMs or disk images skip themselves
       - name: Build and run the tests
         run: make CC=${{ matrix.cc }} test

@@ -6,9 +6,9 @@
 writes it as S-records, a CoCo `.BIN`, a FLEX `.CMD` or an OS-9 module. The
 output is not tied to any machine or address: all I/O goes through a small
 hooks library that you choose, or supply, when linking. The test
-suite runs the compiled programs in
-[sim6809](https://github.com/retrotinker/sim6809), a headless 6809 simulator
-that was part of this repository until version 0.5.0.
+suite runs the compiled programs in sim6809, a headless 6809 simulator,
+part of [mc6809-tools](https://github.com/retrotinker/mc6809-tools) (it
+was part of this repository until version 0.5.0).
 
 <!-- installed-paths
 Full manual: `/usr/share/doc/plm09-doc/plmc09.pdf`, in the plm09-doc package.
@@ -24,7 +24,7 @@ Requires gcc, make, [mc6809-tools](https://github.com/retrotinker/mc6809-tools)
 1.0.0's `as09` and `ar09` (which build the runtime libraries; `AS09=...`,
 `AR09=...` name others; the same programs were part of bcc09 1.0.1).
 `make test` also needs mc6809-tools' `ld09` and `objcopy09`, python3 and
-[sim6809](https://github.com/retrotinker/sim6809) (on PATH, or `make test
+mc6809-tools' sim6809 (on PATH, or `make test
 SIM6809=... LD09=...`), and its `xroar` suite uses XRoar with CoCo ROMs and
 toolshed's `decb` when they are installed. lwtools isn't needed since 0.7.0.
 
@@ -460,7 +460,7 @@ objcopy09 -O srec sum.out sum.s19
 
 ## sim6809
 
-[sim6809](https://github.com/retrotinker/sim6809) runs the programs built
+sim6809, from [mc6809-tools](https://github.com/retrotinker/mc6809-tools), runs the programs built
 with `runtime/sim`, and has OS-9 and FLEX modes and board devices for the
 other targets' tests; see its manual for the options. A PL/M program can
 also reach its I/O block directly, as `DECLARE IO(16) BYTE AT (0FF00H);`.
