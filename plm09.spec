@@ -1,6 +1,6 @@
 Name:           plm09
-Version:        0.7.0
-Release:        4%{?dist}
+Version:        0.7.1
+Release:        1%{?dist}
 Summary:        PL/M-80 compiler for the Motorola 6809
 
 License:        MIT
@@ -102,6 +102,12 @@ make WERROR= rt-test man-test lex-test parse-test err-test run-test obj-test fuz
 %doc docs/plmc09.pdf
 
 %changelog
+* Tue Dec 08 2026 John W. Linville <linville@tuxdriver.com> - 0.7.1-1
+- Update to 0.7.1: the same compiler and runtime as 0.7.0; the
+  documentation, the man page and the test runner name mc6809-tools for
+  as09, ar09, ld09, objcopy09 and sim6809 (part of mc6809-tools since its
+  2.0.0), and the installed man page points to plm09-doc's PDF manual
+
 * Mon Dec 07 2026 John W. Linville <linville@tuxdriver.com> - 0.7.0-4
 - Requires and BuildRequires mc6809-tools >= 1.0.0 instead of bcc09: the
   assembler, librarian, linker and objcopy09 are a project of their own
