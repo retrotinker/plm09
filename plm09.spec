@@ -69,7 +69,7 @@ BuildArch:      noarch
 The plmc09 manual (PDF): building and installing plm09, the PL/M-80 it
 compiles and its semantics, the diagnostics, the hooks and each target
 (the sim6809 simulator, the Tandy Color Computer, OS-9 and NitrOS-9, FLEX
-9 and small 6809 boards), modules and linking with bcc09's ld09, the
+9 and small 6809 boards), modules and linking with mc6809-tools' ld09, the
 generated code, and the tests.
 
 %prep

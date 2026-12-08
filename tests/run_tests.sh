@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# plm09 test runner.  Programs are assembled and linked by bcc09's as09,
+# plm09 test runner.  Programs are assembled and linked by mc6809-tools' as09,
 # ld09 and objcopy09 ($AS09, $LD09, $OBJCOPY09), and run in sim6809
 # ($SIM6809), all from PATH by default.
 #   run_tests.sh rt|man|lex|parse|err|run|coco|xroar   run one suite
@@ -18,11 +18,12 @@ BUILD=$ROOT/build
 PLMC=$BUILD/plmc09
 SIM=$(command -v "${SIM6809:-sim6809}") || { echo "${SIM6809:-sim6809} not found (mc6809-tools: https://github.com/retrotinker/mc6809-tools)" >&2; exit 2; }
 OUT=$BUILD/tests
-# bcc09's assembler and linker (https://github.com/retrotinker/bcc09), and
-# the runtime libraries they build (make runtime)
-AS09=$(command -v "${AS09:-as09}") || { echo "${AS09:-as09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
-LD09=$(command -v "${LD09:-ld09}") || { echo "${LD09:-ld09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
-OBJCOPY09=$(command -v "${OBJCOPY09:-objcopy09}") || { echo "${OBJCOPY09:-objcopy09} not found (https://github.com/retrotinker/bcc09)" >&2; exit 2; }
+# mc6809-tools' assembler and linker (https://github.com/retrotinker/mc6809-tools;
+# part of bcc09 until its 2.0.0), and the runtime libraries they build
+# (make runtime)
+AS09=$(command -v "${AS09:-as09}") || { echo "${AS09:-as09} not found (mc6809-tools: https://github.com/retrotinker/mc6809-tools)" >&2; exit 2; }
+LD09=$(command -v "${LD09:-ld09}") || { echo "${LD09:-ld09} not found (mc6809-tools: https://github.com/retrotinker/mc6809-tools)" >&2; exit 2; }
+OBJCOPY09=$(command -v "${OBJCOPY09:-objcopy09}") || { echo "${OBJCOPY09:-objcopy09} not found (mc6809-tools: https://github.com/retrotinker/mc6809-tools)" >&2; exit 2; }
 
 pass=0
 fail=0
